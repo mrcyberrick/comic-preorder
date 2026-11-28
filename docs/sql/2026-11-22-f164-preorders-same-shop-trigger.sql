@@ -4,7 +4,8 @@
 -- the production token was PENDING, deliberately: production was session S2b, and /promote-prod step 0 listed the
 -- file on every promotion in that window.)* Production was applied by Rick later the same day (S2b); see the
 -- production evidence note below. The write-smoke (T8) and the next production import (T9) were still outstanding
--- when this line was changed; plan § 9 records them as they are read.
+-- when this line was changed; plan § 9 records them as they are read. (Both are now read: T8 on Rick's report
+-- 2026-11-22, T9 on 2026-11-28 from the database; see the T9 note below. F164 is RESOLVED on both environments.)
 -- EVIDENCE NOTE (staging, 2026-11-22). Operator-pasted (Rick, SQL Editor): P1 all 0; P2a / P2b; the BEFORE probe
 -- read "F164 FAIL 1"; V1 (two triggers, the new one BEFORE INSERT OR UPDATE OF catalog_id,tenant_id,user_id, ROW,
 -- enabled; F109's delete trigger unchanged); V2 (anon false, authenticated false, SECURITY DEFINER true,
@@ -24,13 +25,26 @@
 -- agent in S2b. T8, Rick's write-smoke through the app on production (2026-11-22; a reserve then a cancel of MAGNETO: END
 -- OF DAYS #1 COVER A, "green", minutes before he reported it), is HIS REPORT: the agent's read-back of the `reserve` and
 -- `cancel` events from production was refused by the session's permission check and not worked around, so it is not
--- independently observed. NOT yet in this record: T9 (the next production import, Step 5 with no "Auto-reserve batch
--- failed"). The probe runs as the SQL Editor's role, so it exercises the trigger, not RLS or a real customer JWT; T8 is
--- the only check so far that went through the app's own session.
+-- independently observed. ~~NOT yet in this record: T9 (the next production import, Step 5 with no "Auto-reserve batch
+-- failed").~~ (T9 is recorded in the next note.) The probe runs as the SQL Editor's role, so it exercises the trigger,
+-- not RLS or a real customer JWT; T8 is the only check so far that went through the app's own session.
+-- EVIDENCE NOTE (PRODUCTION, 2026-11-28, T9). Observed by the agent through GET-only service-role reads of production
+-- (counts and timestamps only): all 31 reservations on 2026-12 listings were created in ONE batch at
+-- 2026-11-25T01:35:21Z (one stamp, 11 customers; the import posts up to 100 rows per request, so one request), three
+-- days after this trigger was applied. That is the December new-month import's auto-reserve insert, passing through the
+-- trigger (inferred from the single stamp and the 2026-12 listings; that run's console was not pasted, and the run is
+-- recorded nowhere else). A failed request inserts nothing, so the 31 rows are evidence no batch was refused. A sweep of
+-- all 4,761 production preorders read 0 on another shop's listing, 0 for another shop's customer, 0 with a missing
+-- listing or customer; 453 were created since 2026-11-22, every one through the trigger. Operator-pasted (Rick): the
+-- 2026-11-28 same-month re-run's Step 5 read "Found 76", "Matched 31 | Already reserved 31 | Carried forward 0 | To
+-- insert 0", and none of the three warning lines ("Auto-reserve batch failed", "from other shops", "without
+-- tenant_id"). That run inserted nothing, so on its own it would not exercise the trigger; the 11-25 batch is what
+-- does. NOT independently observed: the 11-25 run's console text; a refusal on production by a real customer JWT.
 -- =====================================================================
 -- F164 (session G-I, S2): a same-shop trigger on public.preorders
 -- Plan: docs/f164-g-i-same-shop-guard.md § 6 (D1 = yes, answered 2026-11-11: the trigger checks the listing's shop
--- AND the customer's shop). Finding: docs/technical-reference.md § 13 F164 (Medium, OPEN until S2b).
+-- AND the customer's shop). Finding: docs/technical-reference.md § 13 F164 (Medium; RESOLVED on both environments
+-- 2026-11-28, after T9. This read "OPEN until S2b" until then.)
 --
 -- WHAT THIS FIXES. Nothing in the database relates preorders.catalog_id (or user_id) to preorders.tenant_id. The
 -- policies check only `tenant_id = current_tenant_id()` (profile-derived) and the only trigger on preorders is F109's
