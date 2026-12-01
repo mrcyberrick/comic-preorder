@@ -1,6 +1,6 @@
 # Self-service weekly shipment upload (F131, first slice)
 
-**STATUS:** IN PROGRESS · **S1 DONE ON STAGING 2026-12-01** (`import-shipment`, preview only; V1-V4 green; this repo `f0282b1`, scripts `main` `1e7a5aa`); S2-S5 not started · staging=2026-12-01 (S1) · prod=— · plan written 2026-12-01 · D6-D8 answered 2026-12-01 (§ 4, recommended defaults); D1-D5 have recommended defaults, not answered yet · no SQL applied · findings=F131 (advances; stays open)
+**STATUS:** IN PROGRESS · **S1 DONE ON STAGING 2026-12-01** (`import-shipment`, preview only; V1-V4 green; this repo `f0282b1`, scripts `main` `1e7a5aa`); S2-S5 not started · staging=2026-12-01 (S1) · prod=— · plan written 2026-12-01 · D1-D8 answered 2026-12-01 (§ 4, all at the recommended defaults) · no SQL applied · findings=F131 (advances; stays open)
 
 Owner finding: `docs/technical-reference.md` § 13 **F131** (catalog import is a single-operator dependency). This plan is
 the **first slice** named there on 2026-10-14 (`docs/weekly-newsletter-architecture.md` § 4 D9): a store admin loads the
@@ -226,7 +226,14 @@ bytes:
 - Fixtures (not a numbered decision; no file on disk had a repeated line): **"Derive from real (Recommended)"**, that is,
   copy a real file locally and repeat one line, and make the zero-byte file.
 
-D1 to D5 were not asked in that session and are still unanswered.
+**D1 to D5 answered 2026-12-01 (Rick, after S1's wrap-up listed them): "defaults".** All five stand as recommended in
+the table above: the dialog on `arrivals.html`'s Store Manager view; any admin of the shop; an apply also runs Step 9;
+the weekly CLI run continues with the two catalog files until a follow-up plan; a Lunar invoice keeps replacing its
+date's Lunar rows, named in the preview.
+
+D4 was accepted after this consequence was pointed out: while the weekly run still passes the catalog files, it still
+re-upserts the month's catalog, so the hazard in § 0 item 3 (a date Run C corrected being put back) is **not** removed
+by this plan. It goes when the follow-up plan ends the weekly catalog run.
 
 ---
 
