@@ -1,6 +1,6 @@
 # Self-service weekly shipment upload (F131, first slice)
 
-**STATUS:** NOT STARTED · plan written 2026-12-01 (planning session) · D6-D8 answered 2026-12-01 (§ 4, recommended defaults); D1-D5 have recommended defaults, not answered yet · no SQL applied · no finding ID consumed (F186 is the next free ID)
+**STATUS:** IN PROGRESS · **S1 DONE ON STAGING 2026-12-01** (`import-shipment`, preview only; V1-V4 green; this repo `f0282b1`, scripts `main` `1e7a5aa`); S2-S5 not started · staging=2026-12-01 (S1) · prod=— · plan written 2026-12-01 · D6-D8 answered 2026-12-01 (§ 4, recommended defaults); D1-D5 have recommended defaults, not answered yet · no SQL applied · findings=F131 (advances; stays open)
 
 Owner finding: `docs/technical-reference.md` § 13 **F131** (catalog import is a single-operator dependency). This plan is
 the **first slice** named there on 2026-10-14 (`docs/weekly-newsletter-architecture.md` § 4 D9): a store admin loads the
@@ -300,16 +300,16 @@ committed.
 
 A session is done only when every box in its list is ticked (CLAUDE.md § Definition of Done).
 
-**S1**
-- [ ] Rick's answers to D6, D7 and D8 recorded in § 4 (his word "defaults" counts; quote it).
-- [ ] `npm:csv-parse@5.6.0/sync` confirmed loading in the staging Edge runtime, or the replacement parser named here.
-- [ ] Fixture weeks gathered in the scripts folder (local only) and listed in § 10 by file name and what each covers; none committed to either repo.
-- [ ] Scripts repo: `normalizeShipment` and `buildCatalogIdMap` exported from both `import.js` and `import-staging.js`; the two-copies rule (§ 3.6) in both header comments; unit suite green; merged to scripts `main` and pushed.
-- [ ] `supabase/functions/import-shipment/index.ts` on `staging` (feature branch, `--ff-only`), with the two-copies rule in its header and **no write code** (the grep in S1 step 4 recorded with its result).
-- [ ] Deployed to staging `--no-verify-jwt`; `verify_jwt` read OFF by behaviour after the deploy; the downloaded artifact's hash equals the committed source.
-- [ ] Harness `playwright/shipment-upload-parity.mjs` (local only): V1, V2, V3, V4 green, and V1's broken-copy control seen red.
-- [ ] Teardown re-read 0 for anything the harness created (users, rows).
-- [ ] § 10 Record filled; this doc's STATUS line and CLAUDE.md's planned entry updated.
+**S1** (all ticked 2026-12-01; evidence in § 10)
+- [x] Rick's answers to D6, D7 and D8 recorded in § 4 (his word "defaults" counts; quote it).
+- [x] `npm:csv-parse@5.6.0/sync` confirmed loading in the staging Edge runtime, or the replacement parser named here.
+- [x] Fixture weeks gathered in the scripts folder (local only) and listed in § 10 by file name and what each covers; none committed to either repo.
+- [x] Scripts repo: `normalizeShipment` and `buildCatalogIdMap` exported from both `import.js` and `import-staging.js`; the two-copies rule (§ 3.6) in both header comments; unit suite green; merged to scripts `main` and pushed.
+- [x] `supabase/functions/import-shipment/index.ts` on `staging` (feature branch, `--ff-only`), with the two-copies rule in its header and **no write code** (the grep in S1 step 4 recorded with its result).
+- [x] Deployed to staging `--no-verify-jwt`; `verify_jwt` read OFF by behaviour after the deploy; the downloaded artifact's hash equals the committed source.
+- [x] Harness `playwright/shipment-upload-parity.mjs` (local only): V1, V2, V3, V4 green, and V1's broken-copy control seen red.
+- [x] Teardown re-read 0 for anything the harness created (users, rows).
+- [x] § 10 Record filled; this doc's STATUS line and CLAUDE.md's planned entry updated.
 
 **S2**
 - [ ] The dialog on `arrivals.html` only (§ 3.1 steps 1-3), no Apply button rendered, no `app.js` change, no nav change.
@@ -378,3 +378,99 @@ A session is done only when every box in its list is ticked (CLAUDE.md § Defini
 ## 10. Record
 
 *(Filled in by each session: what changed, what was verified and how, what was not verified.)*
+
+### S1: the function, preview only, on staging (2026-12-01)
+
+**What changed**
+- Scripts repo `main` `1e7a5aa` (branch `feature/import-shipment-s1-exports`, fast-forward, pushed; `origin/main` read
+  back equal): `normalizeShipment` and `buildCatalogIdMap` added to `module.exports` in `import.js` and
+  `import-staging.js`, and the two-copies rule in both header comments. 24 lines added, no behaviour change.
+- This repo, `staging`: `d69550b` (the § 4 answers) and `f0282b1` (new `supabase/functions/import-shipment/index.ts`,
+  fast-forward from `feature/import-shipment-s1`). No page, `app.js`, `style.css`, `config.js` or SQL change.
+- Staging Supabase: `import-shipment` deployed (new function, version 1) with `--no-verify-jwt`. No secret set.
+  Production was not read or written.
+- Local only, never committed (scripts folder, ignored by that repo's allowlist): `playwright/shipment-fixtures/`,
+  `playwright/shipment-fixtures-build.mjs`, `playwright/shipment-upload-parity.mjs`.
+
+**Checks**
+
+| Check | How | Result |
+|---|---|---|
+| Preflight | `/preflight` | clean |
+| Unit suite | `npm test`, on the branch and again on `main` | 477 passed, 0 failed, export-parity tests included |
+| No write code | `grep -n "method:" supabase/functions/import-shipment/index.ts` | no match (exit 1) |
+| | `grep -c "/rpc/" supabase/functions/import-shipment/index.ts` | `0` |
+| | `grep -nE "PATCH\|PUT\|DELETE\|\.rpc\(\|Prefer"` on the same file | no match; its two `fetch` calls (the auth user lookup and the shared reader) are plain GETs |
+| `verify_jwt` OFF, by behaviour | `curl -X POST …/functions/v1/import-shipment`, no header and a garbage bearer | `{"error":"Unauthorized"}`, 401, both. Control: `approve-customer` (ON) answered the gateway's own "Missing authorization header" / "Invalid JWT" |
+| Deployed = committed | `supabase functions download import-shipment --project-ref puoaiyezsreowpwxzxhj --workdir <scratch>`, CR-stripped sha256 | `07e55d5019712cc0` for the download, `git show HEAD:` and the working tree |
+| `npm:csv-parse@5.6.0/sync` loads | `shipment-upload-parity.mjs --smoke` | 3 passed: HTTP 200, 1 row from a one-line PRH delivery. Same version the CLI has installed. No replacement parser |
+| V1 to V4 | `node playwright/shipment-upload-parity.mjs` | 83 passed, 0 failed (V1 23, V2 26, V3 13, V4 17, teardown 4); three full runs, the last on the final harness |
+| V1 control | `--control=normalized`, `--control=built` | each 24 passed, 1 failed, naming the altered field (`quantity`; `catalog_id`); the unaltered run after was green |
+| V1, broken port | `--mutants`: the function's parser block loaded into Node, one change at a time | the unbroken block equals the CLI on all 5 weeks; 9 of 9 broken copies turned red |
+| Teardown | the harness's re-read, then a separate read-only script | 0 seeded rows, 0 `pw-shipup` profiles, 0 such users among 1003 auth users; `weekly_shipment` back to its starting counts (founding 1396, `demoshop` 0) |
+
+**Gates**
+- **V1:** five fixture weeks, each sent as the CLI reads the file and as a browser would (BOM removed). Normalized rows
+  equal `normalizeShipment` field for field; built rows equal the CLI builders' after matching the same staging catalog.
+  Across the weeks: 129 matched and 55 unmatched built rows, 6 collapsed lines, 11 promos.
+- **V2:** unrecognised, empty, header only (both formats), promos only, unreadable line, unreadable date (both formats),
+  repeated by name, repeated by number: each with its own code and message, `can_apply: false`, no summary or hash.
+  20 files and exactly 2 MB accepted; 21 files, 2 MB plus one byte and a 9 MB request got 413. `mode: 'apply'` or no
+  mode got 400. The `weekly_shipment` row count did not move.
+- **V3:** no token, the public key and a garbage token 401; a customer 403, also when claiming admin in the body. The
+  founding and `demoshop` admins each saw only their own loaded rows; every matched listing belonged to the caller's
+  shop (62 of 62, 19 of 19) and none was shared; a `tenant_id` in the body left the whole response identical, both ways.
+  Codes carrying filter syntax were read as text (200, unmatched, real matches unaffected).
+- **V4:** every summary line equals an independent service-role read, for all five weeks against staging's rows as they
+  were and for a seeded w1 (2 unchanged, 3 changed, 2 replaced; a row on another date and an unrelated PRH row ignored).
+  Re-uploading a loaded week reads all unchanged; a PRH-only upload replaces nothing; 1,050 rows on one date were all
+  read. Extra, ahead of V7: the plan hash repeats in either file order, changes when a touched row changes and not
+  otherwise.
+
+**Fixtures** (`playwright/shipment-fixtures/`; rebuilt by `shipment-fixtures-build.mjs <folder holding the April pair>`)
+
+| Set | Files | Covers |
+|---|---|---|
+| `w1-2026-12-02` | `Shipment-detail-LUNAR.csv` (918142), `Shipment-detail-PRH.csv` (0076167266) | a normal week; a free promo and an F172 100%-discount promo |
+| `w2-2026-04-15` | `delivery-detail-LUNAR.csv` (782030), `delivery-detail-PRH.csv` (0086495540), from `catalogs/docs/delivery-detail-x.zip` | a second normal week |
+| `w3-2026-10-06-multi-prh` | `delivery-detail-0075141168-0599580000.csv`, `delivery-detail-0089569702-0599580000.csv`, `derived-delivery-0000000001.csv` | a multi-delivery PRH week; the derived file repeats one title so its quantity sums. That week's carton (0075015432) is not on disk |
+| `w4-derived-duplicate-line` | `derived-lunar-dup-line.csv`, `derived-prh-dup-line.csv` | F83: one line repeated in each format |
+| `w5-derived-edge` | `derived-lunar-edge.csv`, `derived-prh-edge.csv` | made-up rows: entities, quotes, a stray quote, blank, zero and non-numeric quantity, each promo shape, blank date, code, title and ISBN, a shared barcode, padded values, two dates |
+| `x-refusals` | `unrecognised-NO-LUNAR-INVOICE-THIS-RUN.csv`, `empty.csv`, `derived-lunar-header-only.csv`, `derived-prh-header-only.csv`, `derived-lunar-promos-only.csv`, `derived-lunar-bad-date.csv`, `derived-prh-bad-date.csv`, `derived-lunar-short-line.csv` | V2 |
+| `x-security` | `derived-lunar-injection.csv`, `derived-prh-injection.csv` | filter syntax inside codes and barcodes |
+
+**Choices made while building (S2 and S3 start from these)**
+- Response: `{ mode, can_apply, files[], summary, plan_hash }`. Each file: `{ name, distributor, number, rows, promos,
+  without_date, problem }`, where `problem` is `null` or `{ code, message, line? }`. A refused file is a 200 with
+  `can_apply: false` and `summary: null`. The size cap is 413. A 4xx or 5xx carries `error` in plain words.
+- `include_rows: true` also returns the normalized and built rows. Added for the parity harness; not in § 3.2.
+- `summary` also carries `new_rows` and `without_date` (lines with no in-store date, which neither importer loads).
+- "Unchanged" and "quantity changes" cover Lunar rows too, matched on `(item_code, on_sale_date)`; PRH on
+  `(upc, on_sale_date)`.
+- "Replaced" counts only dates that this upload's **Lunar** rows carry, which is what § 3.3 deletes.
+- Stricter than the CLI on purpose: any refused file (a 0-row file included) stops the whole preview; an on-sale date
+  that is not a real `YYYY-MM-DD` stops it; a failed database read is an error; a value holding anything but letters,
+  digits, `-` and `_` is quoted in the query.
+- "Repeated by name" can only compare file names, so two different files with one name, picked from different folders,
+  would be refused. The CLI compares full paths.
+- The caller's profile is read with the service role, as § 2 words it. `convert-paper-customer` itself reads it with the
+  caller's token; either way the user id comes from the verified token.
+
+**CLI quirks seen while porting, copied faithfully** (Rick, 2026-12-01: "Record in plan only (Recommended)"; no finding ID)
+1. A line with quantity `0` loads as `1` (`parseInt(…) || 1`). None of the six real files checked has such a line.
+2. A PRH line that matches a listing only by ISBN stays unmatched when that listing has a different barcode (the map is
+   keyed `upc || isbn`). No founding listing on staging has the two differ.
+3. When two listings share a barcode (23 on staging's founding catalog), which one a PRH line links to depends on the
+   database's return order (no `ORDER BY`). Every parity run here agreed; nothing guarantees it.
+
+**Observed:** staging's `weekly_shipment` rows for 2026-04-15 still carry the pre-F84 inverted distributor labels, so a
+preview of the April files reports 30 Lunar rows to be replaced, which is what a CLI run would do. Production not read.
+
+**Not verified**
+- Production, in any way.
+- A real browser. `File.text()` was only imitated (BOM removed). That is S2.
+- A real file with a naturally repeated line, and the full three-delivery week of 2026-10-05.
+- Large real uploads against the Edge runtime's limits: only 2 MB of padding was tried (real files are a few KB).
+- The function's logs were not read. "No file content is logged" rests on the code: three log lines (missing
+  configuration, a failed read's status, an unexpected error's name).
+- The full Playwright suite was not run (no page, script or style changed).
