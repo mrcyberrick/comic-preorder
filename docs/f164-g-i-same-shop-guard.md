@@ -1,6 +1,6 @@
 # F164 guard (session G-I): the import reads only its own shop's rows, then a same-shop trigger on `preorders`
 
-**STATUS:** APPROVED 2026-11-11 (Rick: "Defaults") · **S1 MERGED to scripts `main` 2026-11-14 (`e437c4f`, with the paged-read sort) and its first production import (2026-11-20) read NORMAL per § 5, so the interim pre-import queries are retired (2026-11-21); S2a (the trigger, STAGING) DONE 2026-11-22 (§ 9): `docs/sql/2026-11-22-f164-preorders-same-shop-trigger.sql` applied on staging by Rick, T0 to T6 green; S2b (production): THE TRIGGER IS APPLIED ON PRODUCTION 2026-11-22 (Rick; § 9), V1 to V3 and the AFTER probe passed; T8 (Rick's reserve-then-cancel through the app) is DONE on his report, 2026-11-22 (§ 9; my read-back was refused, so not independently observed); T9 (the next production import) is OUTSTANDING; F164 stays OPEN until T9 is read** *(this said "S2 (the trigger) NOT STARTED: S2a on staging first, then S2b" until S2a ran, then "S2b (production) NOT STARTED" until it was applied)* · *(The rest of this line is as written 2026-11-11:)* **S1 BUILT AND VERIFIED ON STAGING 2026-11-11** (scripts repo branch `feature/f164-import-tenant-reads`, commits `124b59b` + `f226552` + `e73e2ef` (the `(series_name, id)` sort, Rick's call 2026-11-11), pushed to the scripts repo's `origin`, **NOT merged to scripts `main`**: the merge waits for Rick's read of the Fri 2026-11-13 import, D2; a second branch built on it, `feature/import-paged-read-order` `e437c4f` (the other seven paged reads sorted on `id`, not F164), merges right after it, § 9); **(then:) S2a / S2b NOT STARTED** · plan written 2026-11-11 · staging: S1 gates green (§ 9); S2a trigger APPLIED and verified 2026-11-22 (§ 9) · prod: the trigger APPLIED 2026-11-22 (S2b, Rick-run; § 9); the SQL file's STATUS reads `prod=APPLIED 2026-11-22` · PR: — (S1 = scripts repo, no PR flow; S2 = SQL only, Rick-run) · findings: F164 (stays OPEN), F181 (filed while planning) *(This line read "APPROVED 2026-11-11, NOT STARTED" until the S1 session ran.)*
+**STATUS:** APPROVED 2026-11-11 (Rick: "Defaults") · **S1 MERGED to scripts `main` 2026-11-14 (`e437c4f`, with the paged-read sort) and its first production import (2026-11-20) read NORMAL per § 5, so the interim pre-import queries are retired (2026-11-21); S2a (the trigger, STAGING) DONE 2026-11-22 (§ 9): `docs/sql/2026-11-22-f164-preorders-same-shop-trigger.sql` applied on staging by Rick, T0 to T6 green; S2b (production): THE TRIGGER IS APPLIED ON PRODUCTION 2026-11-22 (Rick; § 9), V1 to V3 and the AFTER probe passed; T8 (Rick's reserve-then-cancel through the app) is DONE on his report, 2026-11-22 (§ 9; my read-back was refused, so not independently observed); ~~T9 (the next production import) is OUTSTANDING; F164 stays OPEN until T9 is read~~ **T9 READ 2026-11-28 from production (§ 9): the December new-month import's 31 auto-reserves landed through the trigger in one request on 2026-11-25, and a sweep of all 4,761 preorders found none cross-shop. F164 is RESOLVED on BOTH environments; gate G8 CLOSED; the § 6.6 records are written. COMPLETE.** *(this said "S2 (the trigger) NOT STARTED: S2a on staging first, then S2b" until S2a ran, then "S2b (production) NOT STARTED" until it was applied)* · *(The rest of this line is as written 2026-11-11:)* **S1 BUILT AND VERIFIED ON STAGING 2026-11-11** (scripts repo branch `feature/f164-import-tenant-reads`, commits `124b59b` + `f226552` + `e73e2ef` (the `(series_name, id)` sort, Rick's call 2026-11-11), pushed to the scripts repo's `origin`, **NOT merged to scripts `main`**: the merge waits for Rick's read of the Fri 2026-11-13 import, D2; a second branch built on it, `feature/import-paged-read-order` `e437c4f` (the other seven paged reads sorted on `id`, not F164), merges right after it, § 9); **(then:) S2a / S2b NOT STARTED** · plan written 2026-11-11 · staging: S1 gates green (§ 9); S2a trigger APPLIED and verified 2026-11-22 (§ 9) · prod: the trigger APPLIED 2026-11-22 (S2b, Rick-run; § 9); the SQL file's STATUS reads `prod=APPLIED 2026-11-22` · PR: — (S1 = scripts repo, no PR flow; S2 = SQL only, Rick-run) · findings: F164 (stays OPEN), F181 (filed while planning) *(This line read "APPROVED 2026-11-11, NOT STARTED" until the S1 session ran.)*
 
 Plan written 2026-11-11 (planning session). Owner finding: `docs/technical-reference.md` § 13 F164 (Medium, OPEN).
 Design source: `docs/pre-phase-6-gate-closure.md` § 2e "G-I". This doc turns that design into two executable
@@ -816,3 +816,40 @@ END: plan § 6.6 records (F164 RESOLVED on both, G8 closed), doc-only commit to 
   function, after checking the project is production) only if customers cannot reserve or Claude says so. The routine only
   reminds and takes no action. No credential appears in either. **Not verified:** that either reminder fires (the
   routine's `next_run_at` reads 2026-11-27T13:00:00Z; the event's start reads 13:00Z, equal to 8:00 AM ET).
+- **2026-11-28, T9 READ: F164 is RESOLVED on BOTH environments and gate G8 is CLOSED.** Rick pasted the output of a
+  production `node import.js` run (`Lunar_Product_Data_1226.csv`, `2026_12_PRH_metadata_full_active.csv`, plus the
+  Lunar and PRH shipment files) and said "T9". **That run was a same-month refresh** (database month and import month
+  both 2026-12), and its Step 5 read: `Found 76 subscription(s) to process`, `Catalog rows fetched: 2044`, `Matched: 31 |
+  Already reserved: 31 | Carried forward: 0 | To insert: 0`, `No new auto-reserves needed`, and none of the three lines
+  that must not appear ("Auto-reserve batch failed", "...from other shops", "...arrived without tenant_id"). **On its
+  own that run does not exercise the trigger:** with nothing to insert, `autoReserveSubscriptions()` returns before its
+  insert loop (`import.js` around line 1130), so no write reached the trigger. **The real T9 exercise was the run before
+  it.** Observed by the agent through GET-only service-role reads of production (counts and timestamps only, no keys or
+  user ids printed; scratch scripts in the session scratchpad, not committed):
+  - **All 31 reservations on 2026-12 listings were created in one request at 2026-11-25T01:35:21Z** (one
+    `created_at` stamp, 11 customers; the import posts up to 100 rows per request, `BATCH_SIZE = 100`), three days
+    after the trigger went on. That is the December new-month import's auto-reserve insert, passing through the
+    trigger. **Inferred, not observed:** that run's console was not pasted and the run is recorded nowhere in the repo
+    (CLAUDE.md has no entry for it); the single stamp on 2026-12 listings is the evidence. A refused request inserts
+    nothing, so 31 rows on one stamp is also evidence that no batch was refused.
+  - **A sweep of all 4,761 production preorders** (4,760 founding, 1 other shop) against all 9,995 catalog rows and 40
+    profiles: **0 on another shop's listing, 0 for another shop's customer, 0 with a missing listing or customer**
+    (V3's two halves, re-read on today's data). 453 preorders were created since 2026-11-22, every one through the
+    trigger.
+  - `catalog` for 2026-12 holds 2,044 rows, all founding (equal to the paste's `Catalog rows fetched: 2044`).
+
+  **Not verified:** the 2026-11-25 run's console text; a refusal on production by a real customer JWT (the probe runs as
+  the SQL Editor's role, and T8 was a legitimate write); T8's own read-back (refused on 2026-11-22, not retried). **The
+  § 6.6 records are written:** the SQL file's evidence note, `technical-reference.md` § 7.1 (the trigger) and § 13 F164
+  (RESOLVED), `pre-phase-6-gate-closure.md` (STATUS, the G8 row, the G-I row and § 2e), `phase-6-self-service-signup.md`
+  (the G8 readiness row), CLAUDE.md, and this doc's STATUS. Phase 6 is still NOT READY on its other gates. **Seen in the
+  same paste, outside F164, not filed:** (1) the run sent the catalog email again (`Notifications sent: 22`); whether the
+  11-25 run had already sent it is not established; (2) the import warned about 17 titles with no shipment record (18
+  reservations), 15 of them PRH 1:25 / 1:100 / RI (10) ratio covers; the warning ignores F155's 14-day hold, and 162
+  of 178 were fulfilled, so only the 2 reservations past 14 days (the two titles on sale 2026-11-11) were closed and
+  the other 16 wait; either way they belong on Order Follow-Up's Never Arrived for a Received / Didn't arrive /
+  Rejected by supplier decision (not checked on the page); (3) two PRH shipment rows did not match the catalog (Dungeons & Dragons: The
+  Fallbacks #4 CVR A and B); (4) Step 4b still prints the stale "until check-dates.js gains the candidate report (S2)"
+  line (S2 and S3 have shipped). **Finding-ID disposition, in words: closes F164; no new ID consumed. F186 remains the
+  next free finding ID.** The reminders for T9 (routine `trig_01SstpiQPyUcCuMXBsQiEyWh`, calendar event
+  `s73k5cppbbf4im57cdq247323s`) have fired and are now spent.

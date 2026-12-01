@@ -1,0 +1,736 @@
+/**
+ * import-shipment — admin-only Edge Function: PREVIEW a week's distributor
+ * shipment invoices (F131, first slice; docs/self-service-shipment-upload.md).
+ *
+ * Request body:
+ *   { mode: 'preview', files: [{ name, text }], include_rows?: boolean }
+ *
+ * PREVIEW ONLY (session S1). This file holds no write of any kind: every
+ * database request is a plain read, and no stored procedure is called. The
+ * apply mode is session S3.
+ *
+ * Auth: in-body, as convert-paper-customer does for its admin modes. The
+ * caller's token is checked with /auth/v1/user, then that user's own profile
+ * must be an admin. THE SHOP COMES FROM THAT PROFILE ONLY: a tenant_id in the
+ * request body is never read. Deployed with --no-verify-jwt (decision D6).
+ *
+ * TWO COPIES OF THE SHIPMENT PARSER (plan § 3.6). The code between the PARSER
+ * markers is a port of the import scripts (comic-preorder-scripts, import.js
+ * and import-staging.js): normalizeShipment, isLunarShipmentPromo, cleanText,
+ * parsePrice, parseDate, shipmentIdFromFirstLine, findDuplicateShipmentFiles,
+ * buildCatalogIdMap, buildLunarShipmentRows and buildPrhShipmentRows.
+ * ANY CHANGE TO SHIPMENT PARSING, MATCHING OR ROW BUILDING IS MADE IN BOTH
+ * PLACES IN THE SAME SESSION, AND playwright/shipment-upload-parity.mjs
+ * (scripts folder) IS RUN.
+ *
+ * Where this copy differs from the CLI on purpose:
+ *   - a file that is empty, unrecognised, has no books or repeats another
+ *     stops the whole preview (the CLI only warns about a 0-row file);
+ *   - an on-sale date that is not a real YYYY-MM-DD date stops the preview
+ *     (the CLI would send it to the database);
+ *   - a failed database read is an error (the CLI warns and carries on, which
+ *     would show matched titles as unmatched);
+ *   - a code or barcode holding anything but letters, digits, - and _ is sent
+ *     to the database as a quoted literal.
+ *
+ * Privacy: invoices carry the shop's costs. Nothing from a file is ever logged:
+ * not its text, not a row, not a price, not a parser error message (csv-parse
+ * quotes the offending value). Errors name the file and the line number.
+ *
+ * Required env vars: SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY.
+ */
+
+import { parse } from 'npm:csv-parse@5.6.0/sync'
+
+const MAX_FILES       = 20
+const MAX_TOTAL_BYTES = 2 * 1024 * 1024
+// The JSON envelope escapes quotes and line ends, so the raw request can be a
+// few times the size of the file text it carries.
+const MAX_BODY_BYTES  = 4 * MAX_TOTAL_BYTES
+const MAX_NAME_LENGTH = 255
+const PAGE_SIZE       = 1000
+
+const TOO_BIG = `That is too much to read at once: at most ${MAX_FILES} files and 2 MB in total.`
+
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+}
+
+function json(body: unknown, status = 200): Response {
+  return Response.json(body, { status, headers: corsHeaders })
+}
+
+// ── PARSER: port of the import scripts — BEGIN ───────────────────────────────
+
+const PRH_IMAGE_PREFIX   = 'https://images.penguinrandomhouse.com/cover/'
+const LUNAR_IMAGE_PREFIX = 'https://media.lunardistribution.com/images/covers/large/'
+const LUNAR_IMAGE_SUFFIX = '.jpg'
+
+type CsvRow = Record<string, string | undefined>
+
+type ShipmentRow = {
+  distributor:  'PRH' | 'Lunar'
+  item_code:    string | null
+  upc:          string | null
+  cover_url:    string
+  title:        string | null
+  price_usd:    number | null
+  quantity:     number
+  on_sale_date: string | null
+}
+
+type CatalogRow = {
+  id: string
+  upc?: string | null
+  isbn?: string | null
+  item_code?: string | null
+  price_usd?: number | null
+}
+
+type BuiltRow = ShipmentRow & { catalog_id: string | null; tenant_id: string }
+
+function parseDate(str: string | undefined): string | null {
+  if (!str || str.trim() === '') return null
+  const parts = str.trim().split('/')
+  if (parts.length === 3) {
+    const [m, d, y] = parts
+    return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str.trim())) return str.trim()
+  return null
+}
+
+function parsePrice(str: string | undefined): number | null {
+  if (!str || str.trim() === '') return null
+  const n = parseFloat(str.replace(/[^0-9.]/g, ''))
+  return isNaN(n) ? null : n
+}
+
+function cleanText(str: string | undefined): string | null {
+  if (!str) return null
+  return str
+    .replace(/&amp;/g, '&')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&eacute;/g, 'é')
+    .replace(/&ndash;/g, '–')
+    .replace(/&mdash;/g, '—')
+    .replace(/<[^>]+>/g, '')
+    .trim() || null
+}
+
+// F172: a Lunar code-invoice row is a promo/freebie (never loaded) when its
+// Retail is 0 or unusable, or when its Total or Discounted Price is present and
+// parses to exactly 0.
+function isLunarShipmentPromo(r: CsvRow): boolean {
+  const retail = parsePrice(r['Retail'])
+  if (!(retail! > 0)) return true
+  return parsePrice(r['Total']) === 0 || parsePrice(r['Discounted Price']) === 0
+}
+
+// A line csv-parse could not read. Carries the line number only: the library's
+// own message quotes file contents.
+class UnreadableLine extends Error {
+  line: number | null
+  constructor(line: number | null) { super('unreadable line'); this.line = line }
+}
+
+// The CLI's csv-parse call, plus a note of each record's line in the file.
+function parseBlock(lines: string[], skip: number) {
+  const lineNumbers = new Map<CsvRow, number>()
+  try {
+    const rows = parse(lines.slice(skip).join('\n'), {
+      columns: true, skip_empty_lines: true, bom: false, relax_quotes: true,
+      on_record: (record: CsvRow, context: { lines: number }) => {
+        lineNumbers.set(record, skip + context.lines)
+        return record
+      },
+    }) as CsvRow[]
+    return { rows, lineOf: (r: CsvRow) => lineNumbers.get(r) ?? 0 }
+  } catch (err) {
+    const at = (err as { lines?: number }).lines
+    throw new UnreadableLine(typeof at === 'number' ? skip + at : null)
+  }
+}
+
+type Normalized = {
+  format:      'delivery' | 'code' | null   // Format A | Format B | unknown
+  distributor: 'PRH' | 'Lunar' | null
+  number:      string | null                // delivery or shipment number
+  rows:        ShipmentRow[]
+  rowLines:    number[]                     // rows[i] came from this file line
+  promos:      number
+}
+
+// The CLI takes a path; this takes the file's text. Same format detection,
+// filters and row shape.
+function normalizeShipment(text: string): Normalized {
+  const clean     = text.replace(/^﻿/, '')          // strip BOM before detection
+  const lines     = clean.split(/\r?\n/)
+  const firstLine = lines[0]?.trim() || ''
+
+  // ── Format A: PRH delivery invoice ───────────────────────
+  if (firstLine.toLowerCase().startsWith('delivery number')) {
+    const deliveryNum = lines[0]?.split(',')[1]?.trim() || ''
+    const { rows, lineOf } = parseBlock(lines, 9)
+    const kept = rows.filter(r => r['ISBN']?.trim() && r['Title']?.trim() && r['On Sale']?.trim())
+
+    const normalized = kept.map((r): ShipmentRow => {
+      const upc = r['ISBN']!.trim()
+      return {
+        distributor:  'PRH',
+        item_code:    null,
+        upc,
+        cover_url:    PRH_IMAGE_PREFIX + upc,
+        title:        cleanText(r['Title']),
+        price_usd:    null,
+        quantity:     parseInt(r['Quantity']!) || 1,
+        on_sale_date: r['On Sale']!.trim(),
+      }
+    })
+
+    return { format: 'delivery', distributor: 'PRH', number: deliveryNum || null,
+             rows: normalized, rowLines: kept.map(lineOf), promos: 0 }
+  }
+
+  // ── Format B: Lunar code invoice ─────────────────────────
+  if (/^\d+$/.test(firstLine)) {
+    const shipmentNum = firstLine
+    const { rows, lineOf } = parseBlock(lines, 4)
+
+    const all    = rows.filter(r => r['Code']?.trim() && r['Title']?.trim())
+    const promos = all.filter(isLunarShipmentPromo)
+    const kept   = all.filter(r => !isLunarShipmentPromo(r))
+
+    const normalized = kept.map((r): ShipmentRow => {
+      const code = r['Code']!.trim()
+      return {
+        distributor:  'Lunar',
+        item_code:    code,
+        upc:          r['UPC']?.trim() || null,
+        cover_url:    LUNAR_IMAGE_PREFIX + code + LUNAR_IMAGE_SUFFIX,
+        title:        cleanText(r['Title']),
+        price_usd:    parsePrice(r['Retail']),
+        quantity:     parseInt(r['Qty']!) || 1,
+        on_sale_date: parseDate(r['In-Store Date']),
+      }
+    })
+
+    return { format: 'code', distributor: 'Lunar', number: shipmentNum,
+             rows: normalized, rowLines: kept.map(lineOf), promos: promos.length }
+  }
+
+  return { format: null, distributor: null, number: null, rows: [], rowLines: [], promos: 0 }
+}
+
+// The delivery/shipment number on a file's first line, tagged by format so a
+// Format A number can never collide with a Format B one. null = unrecognised.
+function shipmentIdFromFirstLine(firstLine: string): string | null {
+  const line = (firstLine || '').replace(/^﻿/, '').trim()
+  if (line.toLowerCase().startsWith('delivery number')) {
+    const n = line.split(',')[1]?.trim()
+    return n ? `A:${n}` : null
+  }
+  if (/^\d+$/.test(line)) return `B:${line}`
+  return null
+}
+
+type FileEntry = { path: string; id: string | null }
+type Repeat    = { path: string; of: string; by: 'delivery number' | 'path' }
+
+// entries: [{ path, id }] in the order given. Returns one record per file that
+// repeats an EARLIER file, either by path (here: file name) or by number.
+function findDuplicateShipmentFiles(entries: FileEntry[]): Repeat[] {
+  const seen  = new Map<string, string>()   // key -> path of the first file that claimed it
+  const dupes: Repeat[] = []
+  for (const e of entries) {
+    const keys = [`path ${e.path}`]
+    if (e.id) keys.push(`id ${e.id}`)
+    const hit = keys.find(k => seen.has(k))
+    if (hit) {
+      dupes.push({ path: e.path, of: seen.get(hit)!, by: hit.startsWith('id ') ? 'delivery number' : 'path' })
+    } else {
+      for (const k of keys) seen.set(k, e.path)
+    }
+  }
+  return dupes
+}
+
+// A value from an uploaded file goes into a database filter. Ordinary codes are
+// sent as the CLI sends them; anything else is sent as a quoted literal, so it
+// can never be read as filter syntax or add a query parameter.
+function filterValue(v: string): string {
+  if (/^[A-Za-z0-9_-]+$/.test(v)) return v
+  return encodeURIComponent(`"${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`)
+}
+
+// First argument: the UPC stream (Format A rows). Second: the code stream
+// (Format B rows). Keys are 'lunar:<upc or isbn>' and 'prh:<item_code>', the
+// pre-F84 names the builders below look up. Do not rename (F9).
+async function buildCatalogIdMap(
+  db: Db, tenantId: string, lunarShipment: ShipmentRow[], prhShipment: ShipmentRow[],
+): Promise<Map<string, CatalogRow>> {
+  const catalogMap = new Map<string, CatalogRow>()
+
+  // UPC stream (Format A / PRH delivery) rows match by UPC or ISBN
+  const lunarUpcs = [...new Set(lunarShipment.map(r => r.upc).filter(Boolean))] as string[]
+  for (let i = 0; i < lunarUpcs.length; i += 100) {
+    const chunk      = lunarUpcs.slice(i, i + 100).map(filterValue)
+    const upcFilter  = chunk.map(u => `upc.eq.${u}`).join(',')
+    const isbnFilter = chunk.map(u => `isbn.eq.${u}`).join(',')
+    const filter     = `or=(${upcFilter},${isbnFilter})`
+
+    const found = await readRows<CatalogRow>(db,
+      `catalog?select=id,upc,isbn,cover_url,publisher,series_name&${filter}&tenant_id=eq.${tenantId}`,
+      'the catalog')
+    for (const row of found) {
+      const key = row.upc || row.isbn
+      if (key && !catalogMap.has(`lunar:${key}`)) catalogMap.set(`lunar:${key}`, row)
+    }
+  }
+
+  // Code stream (Format B / Lunar) rows match by item_code (Code field)
+  const prhCodes = [...new Set(prhShipment.map(r => r.item_code).filter(Boolean))] as string[]
+  for (let i = 0; i < prhCodes.length; i += 100) {
+    const chunk  = prhCodes.slice(i, i + 100).map(filterValue)
+    const filter = `item_code=in.(${chunk.join(',')})&distributor=eq.Lunar`
+
+    const found = await readRows<CatalogRow>(db,
+      `catalog?select=id,item_code,cover_url,publisher,series_name&${filter}&tenant_id=eq.${tenantId}`,
+      'the catalog')
+    for (const row of found) {
+      if (row.item_code) catalogMap.set(`prh:${row.item_code}`, row)
+    }
+  }
+
+  return catalogMap
+}
+
+// ⚠️ The two builder names are inverted relative to the rows they carry
+// (buildLunarShipmentRows handles Format A = 'PRH'; buildPrhShipmentRows
+// handles Format B = 'Lunar'). Same as the import scripts; see F9.
+function buildLunarShipmentRows(
+  lunarShipment: ShipmentRow[], catalogMap: Map<string, CatalogRow>, tenantId: string,
+): BuiltRow[] {
+  const lunarMap = new Map<string, BuiltRow>()
+  for (const r of lunarShipment) {
+    if (!r.on_sale_date || !r.upc) continue
+    const key = `${r.upc}||${r.on_sale_date}`
+    const cat = catalogMap.get(`lunar:${r.upc}`)
+    if (lunarMap.has(key)) {
+      lunarMap.get(key)!.quantity += r.quantity
+    } else {
+      lunarMap.set(key, {
+        distributor:  r.distributor,
+        item_code:    r.item_code,
+        upc:          r.upc,
+        catalog_id:   cat?.id || null,
+        title:        r.title,
+        price_usd:    r.price_usd ?? cat?.price_usd ?? null,
+        quantity:     r.quantity,
+        cover_url:    r.cover_url,
+        on_sale_date: r.on_sale_date,
+        tenant_id:    tenantId,
+      })
+    }
+  }
+  return [...lunarMap.values()]
+}
+
+function buildPrhShipmentRows(
+  prhShipment: ShipmentRow[], catalogMap: Map<string, CatalogRow>, tenantId: string,
+): BuiltRow[] {
+  // F83: one item split across several lines collapses on upc, else item_code.
+  const prhMap = new Map<string, BuiltRow>()
+  for (const r of prhShipment) {
+    if (!r.on_sale_date || !r.item_code) continue
+    const key = `${r.upc || r.item_code}||${r.on_sale_date}`
+    const cat = catalogMap.get(`prh:${r.item_code}`)
+    if (prhMap.has(key)) {
+      prhMap.get(key)!.quantity += r.quantity
+    } else {
+      prhMap.set(key, {
+        distributor:  r.distributor,
+        item_code:    r.item_code,
+        upc:          r.upc,
+        catalog_id:   cat?.id || null,
+        title:        r.title,
+        price_usd:    r.price_usd,
+        quantity:     r.quantity,
+        cover_url:    r.cover_url,
+        on_sale_date: r.on_sale_date,
+        tenant_id:    tenantId,
+      })
+    }
+  }
+  return [...prhMap.values()]
+}
+
+// ── PARSER: port of the import scripts — END ─────────────────────────────────
+
+// ── Database reads (service role, always filtered to the caller's shop) ──────
+
+type Db = { url: string; headers: Record<string, string> }
+
+class ReadFailed extends Error {
+  what: string
+  constructor(what: string) { super('read failed'); this.what = what }
+}
+
+async function readRows<T>(db: Db, path: string, what: string): Promise<T[]> {
+  const res = await fetch(`${db.url}/rest/v1/${path}`, { headers: db.headers })
+  if (!res.ok) {
+    // Status only: an error body can echo values from the uploaded file.
+    console.error(`import-shipment: could not read ${what}`, res.status)
+    throw new ReadFailed(what)
+  }
+  return await res.json() as T[]
+}
+
+type ExistingRow = {
+  id: string
+  distributor: string
+  item_code: string | null
+  upc: string | null
+  title: string | null
+  quantity: number
+  on_sale_date: string
+}
+
+// Paged: the 1000-row cap has silently truncated reads in this project before.
+async function readExistingShipment(db: Db, tenantId: string, dates: string[]): Promise<ExistingRow[]> {
+  const all: ExistingRow[] = []
+  if (!dates.length) return all
+  for (let offset = 0; ; offset += PAGE_SIZE) {
+    const page = await readRows<ExistingRow>(db,
+      `weekly_shipment?tenant_id=eq.${tenantId}&on_sale_date=in.(${dates.join(',')})` +
+      `&select=id,distributor,item_code,upc,title,quantity,on_sale_date` +
+      `&order=id.asc&limit=${PAGE_SIZE}&offset=${offset}`,
+      'the shipment table')
+    all.push(...page)
+    if (page.length < PAGE_SIZE) return all
+  }
+}
+
+// ── The per-file report (plan § 3.1 step 2) ──────────────────────────────────
+
+type Problem = {
+  code: 'empty_file' | 'repeated_name' | 'repeated_number' | 'unrecognised' | 'unreadable' | 'bad_date' | 'no_books'
+  message: string
+  line?: number
+}
+
+type FileReport = {
+  name:         string
+  distributor:  'PRH' | 'Lunar' | null
+  number:       string | null
+  rows:         number
+  promos:       number
+  without_date: number          // lines with no in-store date: not loaded (as the CLI)
+  problem:      Problem | null
+}
+
+function isRealDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const d = new Date(`${value}T00:00:00Z`)
+  return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value
+}
+
+function inspectFiles(files: { name: string; text: string }[]) {
+  const entries: FileEntry[] = files.map(f => ({
+    path: f.name,
+    id:   shipmentIdFromFirstLine(f.text.split(/\r?\n/, 1)[0]),
+  }))
+
+  return files.map((f, i) => {
+    const report: FileReport = {
+      name: f.name, distributor: null, number: null, rows: 0, promos: 0, without_date: 0, problem: null,
+    }
+    const refuse = (problem: Problem) => { report.problem = report.problem ?? problem }
+
+    if (f.text.replace(/^﻿/, '').trim() === '') {
+      refuse({ code: 'empty_file', message: 'This file is empty.' })
+    }
+
+    // Does this file repeat an earlier one?
+    const before = findDuplicateShipmentFiles(entries.slice(0, i))
+    const upTo   = findDuplicateShipmentFiles(entries.slice(0, i + 1))
+    if (upTo.length > before.length) {
+      const hit = upTo[upTo.length - 1]
+      refuse(hit.by === 'path'
+        ? { code: 'repeated_name',
+            message: 'A file with this name was already added. A repeated file would double its quantities.' }
+        : { code: 'repeated_number',
+            message: `Repeats "${hit.of}" (same delivery or shipment number). A repeated file would double its quantities.` })
+    }
+
+    let parsed: Normalized | null = null
+    try {
+      parsed = normalizeShipment(f.text)
+    } catch (err) {
+      if (!(err instanceof UnreadableLine)) throw err
+      refuse({
+        code: 'unreadable',
+        message: err.line ? `Line ${err.line} could not be read.` : 'This file could not be read.',
+        ...(err.line ? { line: err.line } : {}),
+      })
+    }
+
+    if (parsed) {
+      report.distributor  = parsed.distributor
+      report.number       = parsed.number
+      report.rows         = parsed.rows.length
+      report.promos       = parsed.promos
+      report.without_date = parsed.rows.filter(r => !r.on_sale_date).length
+
+      if (!parsed.format) {
+        refuse({ code: 'unrecognised',
+          message: 'Not a shipment file we recognise. The first line should be a Lunar shipment number or a PRH "Delivery Number".' })
+      } else {
+        const bad = parsed.rows.findIndex(r => r.on_sale_date !== null && !isRealDate(r.on_sale_date))
+        if (bad !== -1) {
+          const line = parsed.rowLines[bad]
+          refuse({ code: 'bad_date', line, message: `Line ${line}: the on-sale date could not be read.` })
+        }
+        if (report.rows - report.without_date === 0) {
+          const left = parsed.promos
+            ? ` (${parsed.promos} free promo line${parsed.promos === 1 ? ' was' : 's were'} left out)`
+            : ''
+          refuse({ code: 'no_books', message: `No books to load from this file${left}.` })
+        }
+      }
+    }
+
+    return { report, rows: parsed?.rows ?? [] }
+  })
+}
+
+// ── The preview (plan § 3.4) ─────────────────────────────────────────────────
+
+const lunarKey = (itemCode: string | null, date: string | null) => `${itemCode}||${date}`
+const prhKey   = (upc: string | null, date: string | null) => `${upc}||${date}`
+
+function comparePreview(prhRows: BuiltRow[], lunarRows: BuiltRow[], existing: ExistingRow[]) {
+  const prhOnFile   = new Map<string, ExistingRow[]>()
+  const lunarOnFile = new Map<string, ExistingRow[]>()
+  for (const e of existing) {
+    if (e.distributor === 'PRH') {
+      const k = prhKey(e.upc, e.on_sale_date)
+      prhOnFile.set(k, [...(prhOnFile.get(k) ?? []), e])
+    } else if (e.distributor === 'Lunar') {
+      const k = lunarKey(e.item_code, e.on_sale_date)
+      lunarOnFile.set(k, [...(lunarOnFile.get(k) ?? []), e])
+    }
+  }
+
+  let newRows = 0
+  let unchanged = 0
+  const changes: unknown[] = []
+  const touched = new Map<string, number>()          // existing id -> quantity
+
+  const judge = (row: BuiltRow, found: ExistingRow[] | undefined) => {
+    if (!found) { newRows++; return }
+    const oldQuantity = found.reduce((sum, e) => sum + e.quantity, 0)
+    for (const e of found) touched.set(e.id, e.quantity)
+    if (oldQuantity === row.quantity) { unchanged++; return }
+    changes.push({
+      distributor: row.distributor, title: row.title, upc: row.upc, item_code: row.item_code,
+      on_sale_date: row.on_sale_date, old_quantity: oldQuantity, new_quantity: row.quantity,
+    })
+  }
+
+  for (const row of prhRows)   judge(row, prhOnFile.get(prhKey(row.upc, row.on_sale_date)))
+  for (const row of lunarRows) judge(row, lunarOnFile.get(lunarKey(row.item_code, row.on_sale_date)))
+
+  // A Lunar upload replaces every Lunar row on each of its dates: name the ones
+  // that are loaded now and are not in this upload.
+  const lunarDates = new Set(lunarRows.map(r => r.on_sale_date))
+  const uploaded   = new Set(lunarRows.map(r => lunarKey(r.item_code, r.on_sale_date)))
+  const replaced: unknown[] = []
+  for (const e of existing) {
+    if (e.distributor !== 'Lunar' || !lunarDates.has(e.on_sale_date)) continue
+    touched.set(e.id, e.quantity)
+    if (!uploaded.has(lunarKey(e.item_code, e.on_sale_date))) {
+      replaced.push({ item_code: e.item_code, title: e.title, on_sale_date: e.on_sale_date, quantity: e.quantity })
+    }
+  }
+
+  return { newRows, unchanged, changes, replaced, touched }
+}
+
+const copies = (rows: BuiltRow[]) => rows.reduce((sum, r) => sum + r.quantity, 0)
+
+// Key order must not change the hash, nor the order the rows arrived in.
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`
+  if (value && typeof value === 'object') {
+    const obj = value as Record<string, unknown>
+    return `{${Object.keys(obj).sort().map(k => `${JSON.stringify(k)}:${canonical(obj[k])}`).join(',')}}`
+  }
+  return JSON.stringify(value ?? null)
+}
+
+async function planHash(rows: BuiltRow[], touched: Map<string, number>): Promise<string> {
+  const text = canonical({
+    rows:     rows.map(canonical).sort(),
+    existing: [...touched].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+  })
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('')
+}
+
+async function preview(db: Db, tenantId: string, files: { name: string; text: string }[], includeRows: boolean) {
+  const inspected = inspectFiles(files)
+  const reports   = inspected.map(f => f.report)
+
+  // All or nothing, as the CLI: a week read from only some of its files would
+  // look complete while missing deliveries.
+  if (reports.some(r => r.problem)) {
+    return { mode: 'preview', can_apply: false, files: reports, summary: null, plan_hash: null }
+  }
+
+  // Route by physical identifier, NOT by distributor label (as the CLI).
+  const allShip    = inspected.flatMap(f => f.rows)
+  const upcStream  = allShip.filter(r => !r.item_code && r.upc)   // Format A
+  const codeStream = allShip.filter(r => r.item_code)             // Format B
+
+  const catalogMap = await buildCatalogIdMap(db, tenantId, upcStream, codeStream)
+  const prhRows    = buildLunarShipmentRows(upcStream,  catalogMap, tenantId)
+  const lunarRows  = buildPrhShipmentRows(codeStream, catalogMap, tenantId)
+  const built      = [...prhRows, ...lunarRows]
+
+  const dates    = [...new Set(built.map(r => r.on_sale_date as string))].sort()
+  const existing = await readExistingShipment(db, tenantId, dates)
+  const plan     = comparePreview(prhRows, lunarRows, existing)
+
+  const summary = {
+    rows:             built.length,
+    copies:           copies(built),
+    prh:              { rows: prhRows.length,   copies: copies(prhRows) },
+    lunar:            { rows: lunarRows.length, copies: copies(lunarRows) },
+    dates,
+    new_rows:         plan.newRows,
+    unchanged:        plan.unchanged,
+    quantity_changes: plan.changes,
+    lunar_replaced:   plan.replaced,
+    unmatched:        built.filter(r => !r.catalog_id).map(r => ({
+      distributor: r.distributor, title: r.title, upc: r.upc, item_code: r.item_code,
+      on_sale_date: r.on_sale_date, quantity: r.quantity,
+    })),
+    promos:           reports.filter(r => r.promos).map(r => ({ file: r.name, count: r.promos })),
+    without_date:     reports.reduce((sum, r) => sum + r.without_date, 0),
+  }
+
+  return {
+    mode: 'preview',
+    can_apply: true,
+    files: reports,
+    summary,
+    plan_hash: await planHash(built, plan.touched),
+    // For the parity harness (plan § 3.6): the parsed and built rows themselves.
+    // They hold nothing the caller did not upload, plus this shop's catalog ids.
+    ...(includeRows
+      ? { rows: { normalized: inspected.map(f => ({ name: f.report.name, rows: f.rows })),
+                  built: { prh: prhRows, lunar: lunarRows } } }
+      : {}),
+  }
+}
+
+// ── Request ──────────────────────────────────────────────────────────────────
+
+// The body as text, or null when it is over the cap. An oversized body is read
+// to the end and thrown away, so the caller still receives the answer.
+async function readBodyCapped(req: Request, cap: number): Promise<string | null> {
+  const reader = req.body?.getReader()
+  if (!reader) return ''
+  let chunks: Uint8Array[] = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > cap) chunks = []
+    else chunks.push(value)
+  }
+  if (size > cap) return null
+  const all = new Uint8Array(size)
+  let offset = 0
+  for (const c of chunks) { all.set(c, offset); offset += c.byteLength }
+  return new TextDecoder().decode(all)
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
+  if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
+
+  try {
+    const SUPABASE_URL     = Deno.env.get('SUPABASE_URL')
+    const SUPABASE_ANON    = Deno.env.get('SUPABASE_ANON_KEY')
+    const SUPABASE_SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+
+    if (!SUPABASE_URL || !SUPABASE_ANON || !SUPABASE_SERVICE) {
+      console.error('import-shipment: missing SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY')
+      return json({ error: 'Server is not configured' }, 500)
+    }
+    const db: Db = {
+      url: SUPABASE_URL,
+      headers: { Authorization: `Bearer ${SUPABASE_SERVICE}`, apikey: SUPABASE_SERVICE, Accept: 'application/json' },
+    }
+
+    // ── Who is asking, and for which shop ─────────────────────
+    const authHeader = req.headers.get('Authorization') || ''
+    if (!authHeader) return json({ error: 'Unauthorized' }, 401)
+    const userRes = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+      headers: { Authorization: authHeader, apikey: SUPABASE_ANON },
+    })
+    const userData = await userRes.json().catch(() => ({}))
+    if (!userRes.ok || !userData.id) return json({ error: 'Unauthorized' }, 401)
+
+    const profiles = await readRows<{ is_admin: boolean; tenant_id: string | null }>(db,
+      `user_profiles?id=eq.${encodeURIComponent(userData.id)}&select=is_admin,tenant_id`, 'your profile')
+    if (!profiles[0]?.is_admin) return json({ error: 'Forbidden — admin only' }, 403)
+    const tenantId = profiles[0].tenant_id
+    if (!tenantId) return json({ error: 'Forbidden — no shop on this admin profile' }, 403)
+
+    // ── The request ───────────────────────────────────────────
+    const raw = await readBodyCapped(req, MAX_BODY_BYTES)
+    if (raw === null) return json({ error: TOO_BIG }, 413)
+
+    let body: Record<string, unknown>
+    try {
+      body = JSON.parse(raw)
+    } catch {
+      // Never logged: the parser's message quotes the body.
+      return json({ error: 'Invalid request body' }, 400)
+    }
+
+    if (body?.mode !== 'preview') {
+      return json({ error: 'Only a preview is available. Nothing was changed.' }, 400)
+    }
+
+    const files = body.files
+    if (!Array.isArray(files) || files.length === 0) {
+      return json({ error: 'Add at least one shipment file.' }, 400)
+    }
+    if (files.length > MAX_FILES) return json({ error: TOO_BIG }, 413)
+    const wellFormed = files.every(f =>
+      f && typeof f.name === 'string' && f.name.trim() !== '' && f.name.length <= MAX_NAME_LENGTH &&
+      typeof f.text === 'string')
+    if (!wellFormed) return json({ error: 'Each file needs a name and its text.' }, 400)
+
+    const encoder = new TextEncoder()
+    const totalBytes = files.reduce((sum, f) => sum + encoder.encode(f.text).byteLength, 0)
+    if (totalBytes > MAX_TOTAL_BYTES) return json({ error: TOO_BIG }, 413)
+
+    return json(await preview(db, tenantId, files, body.include_rows === true))
+
+  } catch (err) {
+    if (err instanceof ReadFailed) {
+      return json({ error: `Could not read ${err.what}. Nothing was changed; try again.` }, 500)
+    }
+    // The error's name only: a message can carry text from the upload.
+    console.error('import-shipment: unexpected error', err instanceof Error ? err.name : typeof err)
+    return json({ error: 'Could not preview the shipment. Nothing was changed.' }, 500)
+  }
+})
