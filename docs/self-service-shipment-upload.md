@@ -1,6 +1,6 @@
 # Self-service weekly shipment upload (F131, first slice)
 
-**STATUS:** NOT STARTED · plan written 2026-12-01 (planning session) · decisions D1-D8 in § 4 have recommended defaults, none answered yet · no SQL applied · no finding ID consumed (F186 is the next free ID)
+**STATUS:** NOT STARTED · plan written 2026-12-01 (planning session) · D6-D8 answered 2026-12-01 (§ 4, recommended defaults); D1-D5 have recommended defaults, not answered yet · no SQL applied · no finding ID consumed (F186 is the next free ID)
 
 Owner finding: `docs/technical-reference.md` § 13 **F131** (catalog import is a single-operator dependency). This plan is
 the **first slice** named there on 2026-10-14 (`docs/weekly-newsletter-architecture.md` § 4 D9): a store admin loads the
@@ -217,6 +217,16 @@ bytes:
 | D6 | `verify_jwt` on the new function | **OFF, in-body admin check** | Matches `convert-paper-customer` and leaves room for a later service-role caller (the CLI, or an email feed). |
 | D7 | One parser or two? | **Two, with the parity gate (§ 3.6)** | The project's convention. Making the CLI call the function instead is possible after cutover; decide then. |
 | D8 | Where do the test fixture files live? | **Local only** (the scripts folder), never in this public repo | Invoices carry the store's costs. |
+
+**Answered 2026-12-01 (Rick, in the S1 session's question dialog; the quoted text is the option chosen):**
+
+- **D6: "JWT OFF, own check (Recommended)"**
+- **D7: "Two + parity check (Recommended)"**
+- **D8: "Local only (Recommended)"**
+- Fixtures (not a numbered decision; no file on disk had a repeated line): **"Derive from real (Recommended)"**, that is,
+  copy a real file locally and repeat one line, and make the zero-byte file.
+
+D1 to D5 were not asked in that session and are still unanswered.
 
 ---
 
