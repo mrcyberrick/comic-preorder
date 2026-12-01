@@ -403,6 +403,98 @@
       color: var(--text-muted);
       line-height: 1.5;
     }
+
+    /* ── Import shipment dialog (store-manager view only) ─────
+       docs/self-service-shipment-upload.md § 3.1 and § 3.4. Built by
+       setupShipmentImport(); nothing of it exists for other viewers. */
+    .ship-dialog {
+      width: min(680px, calc(100% - 24px));
+      max-height: 90vh;
+      max-height: 90dvh;
+      margin: auto;
+      padding: 0;
+      overflow: hidden;
+      background: var(--bg-card);
+      color: var(--text-primary);
+      border: 1px solid var(--border-accent);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow);
+    }
+    .ship-dialog[open] { display: flex; flex-direction: column; }
+    /* .btn's display:inline-flex would otherwise beat the hidden attribute. */
+    .ship-dialog [hidden] { display: none; }
+    .ship-dialog::backdrop { background: rgba(0,0,0,0.75); backdrop-filter: blur(4px); }
+    .ship-head {
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+      padding: 16px 20px 12px; border-bottom: 1px solid var(--border);
+    }
+    .ship-head h2 { font-family: var(--font-display); font-size: 1.7rem; font-weight: 400;
+                    letter-spacing: 0.02em; line-height: 1.05; }
+    .ship-head p { font-size: 0.82rem; color: var(--text-secondary); }
+    .ship-body { padding: 16px 20px; overflow-y: auto; }
+    .ship-foot {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+      padding: 12px 20px; border-top: 1px solid var(--border);
+    }
+    .ship-foot p { flex: 1 1 15rem; font-size: 0.82rem; color: var(--text-secondary); }
+    .ship-drop {
+      display: flex; flex-direction: column; align-items: center; gap: 10px;
+      padding: 28px 16px; text-align: center; cursor: pointer;
+      border: 2px dashed var(--border-accent); border-radius: var(--radius-lg);
+    }
+    .ship-drop:hover, .ship-drop.is-over { border-color: var(--accent); background: var(--accent-dim); }
+    .ship-drop-big { font-family: var(--font-display); font-size: 1.6rem; line-height: 1.1; }
+    .ship-drop-hint { font-size: 0.8rem; color: var(--text-secondary); }
+    .ship-drop.is-compact { padding: 12px 16px; flex-direction: row; flex-wrap: wrap; justify-content: center; }
+    .ship-drop.is-compact .ship-drop-big,
+    .ship-drop.is-compact .ship-drop-hint { display: none; }
+
+    .ship-file {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 8px;
+      padding: 10px 12px; border: 1px solid var(--border);
+      border-left: 3px solid var(--border-accent); border-radius: var(--radius);
+    }
+    .ship-file.is-ok  { border-left-color: var(--success); }
+    .ship-file.is-bad { border-left-color: var(--accent); }
+    /* A real basis, not `flex: 1`, so a long file name wraps the row (F167). */
+    .ship-file-main { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+    .ship-file-name { font-family: monospace; font-size: 0.8rem; }
+    .ship-file-meta { font-size: 0.78rem; color: var(--text-secondary); margin-top: 2px; }
+    .ship-file-problem { font-size: 0.8rem; color: #ff8070; margin-top: 2px; }
+    .ship-pill {
+      display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 2px;
+      font-size: 0.62rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+    }
+    .ship-count { text-align: right; }
+    .ship-count b { display: block; font-family: var(--font-display); font-size: 1.5rem;
+                    font-weight: 400; line-height: 1; }
+    .ship-count span { font-size: 0.68rem; color: var(--text-muted); }
+
+    .ship-preview { margin-top: 14px; }
+    .ship-line { display: flex; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+    .ship-qty { flex: 0 0 46px; text-align: right; font-family: var(--font-display);
+                font-size: 1.6rem; line-height: 1; }
+    .ship-line.is-warn .ship-qty, .ship-line.is-warn .ship-what { color: var(--warning); }
+    .ship-detail { flex: 1; min-width: 0; font-size: 0.9rem; overflow-wrap: anywhere; }
+    .ship-detail small { display: block; margin-top: 2px; font-size: 0.78rem; color: var(--text-secondary); }
+    .ship-detail summary { margin-top: 6px; cursor: pointer; font-size: 0.78rem; color: var(--text-secondary); }
+    .ship-list { list-style: none; max-height: 14rem; overflow-y: auto; margin-top: 4px; }
+    .ship-list li { padding: 3px 0; font-size: 0.8rem; color: var(--text-secondary); }
+    .ship-note {
+      margin-top: 12px; padding: 10px 12px; border-radius: var(--radius); font-size: 0.82rem;
+      border: 1px solid rgba(245,158,11,0.4); background: rgba(245,158,11,0.08);
+    }
+    .ship-note.is-error { border-color: rgba(232,50,28,0.5); background: var(--accent-dim); }
+    .ship-note button { margin-top: 8px; display: block; }
+    @media (max-width: 480px) {
+      .ship-head, .ship-body, .ship-foot { padding-left: 14px; padding-right: 14px; }
+      .ship-qty { flex-basis: 36px; }
+      /* Name across the row; the line count and Remove share the next one. */
+      .ship-file-main { flex-basis: 100%; }
+      .ship-count { display: flex; align-items: baseline; gap: 5px; }
+      .ship-file > button { margin-left: auto; }
+    }
+    @media print { .ship-dialog { display: none !important; } }
   </style>
 </head>
 <body>
@@ -1060,6 +1152,335 @@
     document.getElementById('print-store-body').innerHTML = html;
   }
 
+  // ── Import shipment (F131 first slice) — PREVIEW ONLY ─────
+  // docs/self-service-shipment-upload.md § 3.1 steps 1-3 and § 3.4. Built here
+  // and only here, so none of it exists for a customer or an impersonating
+  // admin: runStoreManagerView() is the only caller. The import-shipment Edge
+  // Function only reads; this page writes nothing and renders no Apply button.
+  // File names and titles come from uploaded files: textContent only.
+  function setupShipmentImport(toolbar) {
+    const MAX_FILE_BYTES = 2 * 1024 * 1024;
+
+    const openBtn = document.createElement('button');
+    openBtn.type = 'button';
+    openBtn.id = 'btn-import-shipment';
+    openBtn.className = 'btn btn-secondary btn-sm';
+    openBtn.textContent = '⇪ Import shipment';
+    toolbar.appendChild(openBtn);
+
+    const dlg = document.createElement('dialog');
+    dlg.id = 'ship-dialog';
+    dlg.className = 'ship-dialog';
+    dlg.setAttribute('aria-labelledby', 'ship-title');
+    dlg.innerHTML = `
+      <div class="ship-head">
+        <div>
+          <h2 id="ship-title">Import shipment</h2>
+          <p>Nothing is saved.</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" data-ship="close">Close</button>
+      </div>
+      <div class="ship-body">
+        <div class="ship-drop" data-ship="choose">
+          <span class="ship-drop-big">Drop shipment files here</span>
+          <button type="button" class="btn btn-secondary btn-sm" data-ship="choose">Choose files</button>
+          <span class="ship-drop-hint">This week's Lunar and PRH shipment invoices (.csv). Add every file for the week.</span>
+        </div>
+        <input type="file" id="ship-input" accept=".csv" multiple hidden>
+        <div id="ship-files"></div>
+        <div class="ship-preview" id="ship-preview" aria-live="polite"></div>
+      </div>
+      <div class="ship-foot">
+        <p>Preview only. Load this week with the import script as usual.</p>
+        <button type="button" class="btn btn-secondary btn-sm" data-ship="reset" hidden>Start over</button>
+      </div>`;
+    document.body.appendChild(dlg);
+
+    const drop     = dlg.querySelector('.ship-drop');
+    const input    = dlg.querySelector('#ship-input');
+    const filesEl  = dlg.querySelector('#ship-files');
+    const previewEl = dlg.querySelector('#ship-preview');
+    const resetBtn = dlg.querySelector('[data-ship="reset"]');
+
+    let files   = [];     // { name, file, text, problem, report }
+    let status  = 'idle'; // idle | reading | done | error
+    let result  = null;   // the function's answer
+    let failure = '';
+    let run     = 0;      // the newest request wins; closing cancels
+
+    const el = (tag, cls, text) => {
+      const node = document.createElement(tag);
+      if (cls) node.className = cls;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    };
+    const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+    const day = (value) => {
+      const [y, m, d] = String(value).split('-').map(Number);
+      return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    };
+    const named = (r) => `${r.title || '(no title)'} · ${r.item_code || r.upc || ''}`;
+
+    // The Tuesday arrivals email is sent at 15:00 UTC for that Monday-Sunday
+    // week: say when that is on this viewer's clock.
+    function arrivalsEmailNote(dates) {
+      if (!dates.length) return '';
+      const [y, m, d] = dates[0].split('-').map(Number);
+      const [my, mm, md] = DateUtils.weekRange(new Date(y, m - 1, d)).start.split('-').map(Number);
+      const send = new Date(Date.UTC(my, mm - 1, md + 1, 15, 0));
+      const when = send.toLocaleString('en-US', {
+        weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+      });
+      return Date.now() < send.getTime()
+        ? `Load before ${when} so Tuesday's arrivals email includes it.`
+        : `That week's arrivals email was due ${when}. A shipment loaded now will not be in it.`;
+    }
+
+    function renderFiles() {
+      filesEl.replaceChildren(...files.map((f, i) => {
+        const r = f.report;
+        const problem = f.problem || r?.problem?.message || '';
+        const row = el('div', 'ship-file' + (problem ? ' is-bad' : r ? ' is-ok' : ''));
+
+        const main = el('div', 'ship-file-main');
+        main.append(el('div', 'ship-file-name', f.name));
+        if (r?.distributor) {
+          const meta = el('div', 'ship-file-meta');
+          meta.append(el('span', `ship-pill badge-${r.distributor.toLowerCase()}`, r.distributor));
+          const parts = [];
+          if (r.number) parts.push(`${r.distributor === 'PRH' ? 'Delivery' : 'Shipment'} ${r.number}`);
+          if (r.promos) parts.push(`${plural(r.promos, 'free promo', 'free promos')} left out`);
+          if (r.without_date) parts.push(`${plural(r.without_date, 'line', 'lines')} with no in-store date`);
+          meta.append(parts.join(' · '));
+          main.append(meta);
+        }
+        if (problem) main.append(el('div', 'ship-file-problem', problem));
+        else if (status === 'reading') main.append(el('div', 'ship-file-meta', 'Reading…'));
+        row.append(main);
+
+        if (r && !problem) {
+          const count = el('div', 'ship-count');
+          count.append(el('b', '', String(r.rows)), el('span', '', r.rows === 1 ? 'line' : 'lines'));
+          row.append(count);
+        }
+        const remove = el('button', 'btn btn-ghost btn-sm', 'Remove');
+        remove.type = 'button';
+        remove.dataset.ship = 'remove';
+        remove.dataset.index = String(i);
+        remove.setAttribute('aria-label', `Remove ${f.name}`);
+        row.append(remove);
+        return row;
+      }));
+    }
+
+    // One preview line: a big number, what it means, and (optionally) the titles.
+    function line(count, what, { note = '', items = [], open = false, warn = false, key } = {}) {
+      const row = el('div', 'ship-line' + (warn ? ' is-warn' : ''));
+      row.dataset.line = key;
+      row.append(el('div', 'ship-qty', String(count)));
+      const detail = el('div', 'ship-detail');
+      detail.append(el('div', 'ship-what', what));
+      if (note) detail.append(el('small', '', note));
+      if (items.length) {
+        const box = el('details');
+        box.open = open;
+        box.append(el('summary', '', 'Show the list'));
+        const list = el('ul', 'ship-list');
+        list.append(...items.map(text => el('li', '', text)));
+        box.append(list);
+        detail.append(box);
+      }
+      row.append(detail);
+      return row;
+    }
+
+    function summaryNodes(s) {
+      const nodes = [];
+      nodes.push(line(s.rows, `${s.rows === 1 ? 'book' : 'books'} will be loaded`, {
+        key: 'load',
+        note: `${s.prh.rows} PRH · ${s.lunar.rows} Lunar · ${plural(s.copies, 'copy', 'copies')} · on sale ${s.dates.map(day).join(' and ')}`,
+      }));
+      if (s.quantity_changes.length) {
+        nodes.push(line(s.quantity_changes.length, 'already loaded, quantity changes', {
+          key: 'changes', open: true, warn: true,
+          items: s.quantity_changes.map(r => `${named(r)} · ${day(r.on_sale_date)}: ${r.old_quantity} → ${r.new_quantity}`),
+        }));
+      }
+      if (s.unchanged) {
+        nodes.push(line(s.unchanged, 'already loaded, unchanged', {
+          key: 'unchanged',
+          note: s.unchanged === s.rows && !s.lunar_replaced.length ? 'Loading these files again changes nothing.' : '',
+        }));
+      }
+      if (s.lunar_replaced.length) {
+        const n = s.lunar_replaced.length;
+        nodes.push(line(n, `⚠ Lunar ${n === 1 ? 'row' : 'rows'} will be replaced`, {
+          key: 'replaced', open: true, warn: true,
+          note: `Loaded now for an on-sale date in this upload, but not in these files. Loading would remove ${n === 1 ? 'it' : 'them'}.`,
+          items: s.lunar_replaced.map(r => `${named(r)} · ${day(r.on_sale_date)}: ${plural(r.quantity, 'copy', 'copies')}`),
+        }));
+      }
+      if (s.unmatched.length) {
+        nodes.push(line(s.unmatched.length, 'not matched to the catalog', {
+          key: 'unmatched', open: s.unmatched.length <= 10,
+          note: 'These still load, and show with the invoice title.',
+          items: s.unmatched.map(r => `${named(r)} · ${day(r.on_sale_date)}`),
+        }));
+      }
+      const promos = s.promos.reduce((sum, p) => sum + p.count, 0);
+      if (promos) {
+        nodes.push(line(promos, `free ${promos === 1 ? 'promo' : 'promos'} left out`, {
+          key: 'promos', items: s.promos.map(p => `${p.file}: ${p.count}`),
+        }));
+      }
+      if (s.without_date) {
+        nodes.push(line(s.without_date, `${s.without_date === 1 ? 'line has' : 'lines have'} no in-store date and will not be loaded`, { key: 'nodate' }));
+      }
+      const note = el('div', 'ship-note', arrivalsEmailNote(s.dates));
+      note.dataset.line = 'tuesday';
+      if (note.textContent) nodes.push(note);
+      return nodes;
+    }
+
+    function renderPreview() {
+      const message = (text, error) => el('div', 'ship-note' + (error ? ' is-error' : ''), text);
+      let nodes = [];
+      if (status === 'reading') {
+        nodes = [el('p', 'ship-file-meta', 'Reading the files…')];
+      } else if (status === 'error') {
+        const note = message(`${failure.replace(/[.\s]+$/, '')}. Nothing was changed.`, true);
+        const retry = el('button', 'btn btn-secondary btn-sm', 'Try again');
+        retry.type = 'button';
+        retry.dataset.ship = 'retry';
+        note.append(retry);
+        nodes = [note];
+      } else if (files.some(f => f.problem) || (result && !result.can_apply)) {
+        nodes = [message('No preview while a file is marked red. Remove or replace it: the week’s files are read together.', true)];
+      } else if (result?.summary) {
+        nodes = summaryNodes(result.summary);
+      }
+      previewEl.replaceChildren(...nodes);
+    }
+
+    function render() {
+      drop.classList.toggle('is-compact', files.length > 0);
+      resetBtn.hidden = files.length === 0;
+      renderFiles();
+      renderPreview();
+    }
+
+    // Every change to the file list reads the whole set again: quantities are
+    // summed across files, so one file's answer depends on the others.
+    async function refresh() {
+      const mine = ++run;
+      result = null;
+      failure = '';
+      files.forEach(f => { f.report = null; });
+      if (!files.length || files.some(f => f.problem)) {
+        status = 'idle';
+        return render();
+      }
+      status = 'reading';
+      render();
+      try {
+        const payload = await Promise.all(files.map(async f => {
+          if (f.text === null) {
+            try { f.text = await f.file.text(); }
+            catch { throw new Error(`Could not read ${f.name}. Add it again.`); }
+          }
+          return { name: f.name, text: f.text };
+        }));
+        const { data: { session } } = await db.auth.getSession();
+        if (mine !== run) return;
+        let resp;
+        try {
+          resp = await fetch(`${SUPABASE_URL}/functions/v1/import-shipment`, {
+            method: 'POST',
+            headers: {
+              'Content-Type':  'application/json',
+              'Authorization': `Bearer ${session?.access_token || ''}`,
+              'apikey':        SUPABASE_ANON_KEY,
+            },
+            body: JSON.stringify({ mode: 'preview', files: payload }),
+          });
+        } catch {
+          throw new Error('Could not reach the server.');
+        }
+        const body = await resp.json().catch(() => ({}));
+        if (mine !== run) return;
+        if (!resp.ok || !Array.isArray(body.files)) {
+          throw new Error(body.error ? body.error.replace(/ Nothing was changed.*$/, '') : `The preview failed (HTTP ${resp.status}).`);
+        }
+        body.files.forEach((report, i) => { files[i].report = report; });
+        result = body;
+        status = 'done';
+      } catch (err) {
+        if (mine !== run) return;
+        failure = err.message || 'The preview failed.';
+        status = 'error';
+      }
+      render();
+    }
+
+    function addFiles(list) {
+      const added = [...list];
+      if (!added.length) return;
+      for (const file of added) {
+        const problem = !/\.csv$/i.test(file.name) ? 'Only .csv files can be added.'
+          : file.size > MAX_FILE_BYTES ? 'This file is over 2 MB, too large for a shipment file.'
+          : null;
+        files.push({ name: file.name, file, text: null, problem, report: null });
+      }
+      refresh();
+    }
+
+    function reset() {
+      files = [];
+      refresh();
+    }
+
+    openBtn.addEventListener('click', () => {
+      reset();
+      dlg.showModal();
+      dlg.querySelector('.ship-drop button').focus();
+    });
+    dlg.addEventListener('close', () => { reset(); openBtn.focus(); });
+
+    dlg.addEventListener('click', (e) => {
+      const hit = e.target.closest('[data-ship]');
+      if (!hit) return;
+      const action = hit.dataset.ship;
+      if (action === 'close') dlg.close();
+      else if (action === 'choose') input.click();
+      else if (action === 'reset') { reset(); dlg.querySelector('.ship-drop button').focus(); }
+      else if (action === 'retry') refresh();
+      else if (action === 'remove') {
+        files.splice(Number(hit.dataset.index), 1);
+        refresh();
+        dlg.querySelector('.ship-drop button').focus();
+      }
+    });
+
+    input.addEventListener('change', () => {
+      addFiles(input.files);
+      input.value = '';                       // so the same file can be chosen again
+    });
+    // Closing the file picker must not reach the dialog.
+    input.addEventListener('cancel', (e) => e.stopPropagation());
+
+    // Anywhere on the dialog accepts a drop; without preventDefault the browser
+    // would open the file and leave the page.
+    dlg.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('is-over'); });
+    dlg.addEventListener('dragleave', (e) => {
+      if (!dlg.contains(e.relatedTarget)) drop.classList.remove('is-over');
+    });
+    dlg.addEventListener('drop', (e) => {
+      e.preventDefault();
+      drop.classList.remove('is-over');
+      addFiles(e.dataTransfer?.files || []);
+    });
+  }
+
   // ── Store-manager view (admin, own view) ──────────────────
   // A self-contained store view with Prev/This/Next week navigation.
   // Each week re-queries weekly_shipment and re-renders both the on-screen
@@ -1070,6 +1491,8 @@
     const btnStore = document.getElementById('btn-print-store');
     document.getElementById('btn-print').style.display = 'none';        // no personal print here
     btnStore.style.display = '';
+    // Added to the still-hidden toolbar, so it arrives in the same frame (F166).
+    setupShipmentImport(document.getElementById('arrivals-toolbar'));
     // The toolbar, week nav and reconciliation panel are NOT revealed here.
     // mountStage() reveals them in the same synchronous block as the first
     // render, so nothing arrives above #arrivals-container in a frame of its own
