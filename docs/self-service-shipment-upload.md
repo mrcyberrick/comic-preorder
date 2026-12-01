@@ -1,6 +1,6 @@
 # Self-service weekly shipment upload (F131, first slice)
 
-**STATUS:** IN PROGRESS · **S1 DONE ON STAGING 2026-12-01** (`import-shipment`, preview only; V1-V4 green; this repo `f0282b1`, scripts `main` `1e7a5aa`) · **S2 BUILT AND VERIFIED ON STAGING 2026-12-01** (the read-only dialog, `arrivals.html` `0a32268`; V9 green; NOT promoted, waiting for Rick's `/promote-prod`; V10 soak not started); S3-S5 not started · staging=2026-12-01 (S1, S2) · prod=— · plan written 2026-12-01 · D1-D8 answered 2026-12-01 (§ 4, all at the recommended defaults) · no SQL applied · findings=F131 (advances; stays open)
+**STATUS:** IN PROGRESS · **S1 DONE ON STAGING 2026-12-01** (`import-shipment`, preview only; V1-V4 green; this repo `f0282b1`, scripts `main` `1e7a5aa`) · **S2 BUILT, VERIFIED ON STAGING AND PROMOTED TO PRODUCTION 2026-12-01** (the read-only dialog, `arrivals.html` `0a32268`; V9 green; PR #194 merge `4950c13`; the `import-shipment` function deployed to production the same day); **V10 soak RUNNING: Fridays 2026-12-04 and 2026-12-11**; S3-S5 not started · staging=2026-12-01 (S1, S2) · prod=2026-12-01 (S1 function, S2 dialog; preview only) · plan written 2026-12-01 · D1-D8 answered 2026-12-01 (§ 4, all at the recommended defaults) · no SQL applied · findings=F131 (advances; stays open)
 
 Owner finding: `docs/technical-reference.md` § 13 **F131** (catalog import is a single-operator dependency). This plan is
 the **first slice** named there on 2026-10-14 (`docs/weekly-newsletter-architecture.md` § 4 D9): a store admin loads the
@@ -340,8 +340,8 @@ A session is done only when every box in its list is ticked (CLAUDE.md § Defini
 **S2** (the first two ticked 2026-12-01, evidence in § 10; the rest wait for Rick's `/promote-prod` and the two Fridays)
 - [x] The dialog on `arrivals.html` only (§ 3.1 steps 1-3), no Apply button rendered, no `app.js` change, no nav change.
 - [x] V9 green (screenshots at 1350 and 390 px inspected; F166 layout-shift harness unchanged; full suite green on the deployed bytes, read from its own summary line).
-- [ ] Promoted by Rick's `/promote-prod`; the function deployed to production from a worktree of `origin/main`, `verify_jwt` read before and after, artifact hash equal.
-- [ ] Soak reminders set with `/schedule-gate` for the two Fridays.
+- [x] Promoted by Rick's `/promote-prod`; the function deployed to production from a worktree of `origin/main`, `verify_jwt` read before and after, artifact hash equal. *(2026-12-01: PR #194; the function did not exist on production before, so "before" was a 404; after, OFF by behaviour; hash `07e55d5019712cc0` equal. § 10.)*
+- [x] Soak reminders set with `/schedule-gate` for the two Fridays. *(2026-12-01, § 10.)*
 - [ ] V10 green (Rick's two comparisons recorded in § 10).
 
 **S3**
@@ -563,10 +563,35 @@ matched to the catalog" = the `Unmatched` lines. The CLI counts matches before r
 counts built rows, so a week with repeated lines can differ by exactly those lines.
 
 **Not verified**
-- Production, in any way. The function is not deployed there yet.
+- Production, in any way. The function is not deployed there yet. *(Superseded the same day: see the promotion record below.)*
 - Safari or iOS (WebKit), and a real phone. Chromium only, with Playwright's touch emulation.
 - The operating system's file picker and a real drag from a folder: files were set on the input and dropped as synthetic
   events.
 - Rick's own look at it. The soak (V10) has not started and no reminders are set yet; they are set after the promotion,
-  for the two Fridays that follow it.
+  for the two Fridays that follow it. *(Reminders set after the promotion; see below.)*
 - The 15:00 UTC Tuesday time is the cron's schedule as recorded in CLAUDE.md; the production cron was not read.
+
+### S2: promotion and the soak (2026-12-01)
+
+**Promoted.** Rick's `/promote-prod`: PR #194, merge `4950c13` (merged 19:39:46Z), promotion commit `cf0c874`, parents
+`cca911e` (main) and `1ab45db` (staging tip). 10 files: `arrivals.html`, the `import-shipment` source and docs. Gates
+and evidence are in CLAUDE.md's "PROMOTED TO PRODUCTION 2026-12-01" entry.
+
+**Function deployed to production** at 19:40:46Z (version 1), from a worktree of `origin/main`, `--no-verify-jwt`. It did
+not exist there (a 404 before), so there was no live `verify_jwt` to preserve.
+
+| Check | Result |
+|---|---|
+| `verify_jwt` OFF, by behaviour | no header and a garbage bearer both get the function's own `{"error":"Unauthorized"}` (401); the control `approve-customer` (ON) gets the gateway's "Missing authorization header" and "Invalid JWT"; GET 405, OPTIONS 200 |
+| Deployed = source | the downloaded artifact hashes `07e55d5019712cc0`, equal to `origin/main` and to the staging copy |
+| Served pages | `arrivals.html` (`d32efcbdb38c8b4d`) equals `origin/main` on both `pulllist.app` and `rjbookstop.pulllist.app` (3 of 3); `app.js`, `config.js`, `style.css`, `admin.html`, `mylist.html` equal `origin/main`; `setupShipmentImport` x1, `btn-import-shipment` x1, no Apply control; `config.js` prod ref x1, staging ref x0 |
+
+**Not verified on production:** a signed-in preview. The agent has no production session, so the first real check is
+Rick's first Friday (below).
+
+**Gate scheduled (2026-12-01):** the V10 soak is two Fridays, 2026-12-04 and 2026-12-11. Reminders at 8:00 AM ET on each:
+one-time routines `trig_01DDdMpkTDt6i7ZYZh5NK2tg` (12-04) and `trig_01F9Uqury3r6kxt6GjpnTfWx` (12-11), created with no
+connectors (the server attaches the account's by default; they were cleared), and a calendar event for each. They
+only remind. The soak is for Rick: preview the week's files in the dialog, then run Run B and compare (the mapping is in
+the S2 record above), and tell Claude what matched or differed. S3 may start on staging during the soak; nothing is
+promoted until V10 is green.
