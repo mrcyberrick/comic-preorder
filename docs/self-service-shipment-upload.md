@@ -1,6 +1,6 @@
 # Self-service weekly shipment upload (F131, first slice)
 
-**STATUS:** IN PROGRESS · **S1 DONE ON STAGING 2026-12-01** (`import-shipment`, preview only; V1-V4 green; this repo `f0282b1`, scripts `main` `1e7a5aa`); S2-S5 not started · staging=2026-12-01 (S1) · prod=— · plan written 2026-12-01 · D1-D8 answered 2026-12-01 (§ 4, all at the recommended defaults) · no SQL applied · findings=F131 (advances; stays open)
+**STATUS:** IN PROGRESS · **S1 DONE ON STAGING 2026-12-01** (`import-shipment`, preview only; V1-V4 green; this repo `f0282b1`, scripts `main` `1e7a5aa`) · **S2 BUILT AND VERIFIED ON STAGING 2026-12-01** (the read-only dialog, `arrivals.html` `0a32268`; V9 green; NOT promoted, waiting for Rick's `/promote-prod`; V10 soak not started); S3-S5 not started · staging=2026-12-01 (S1, S2) · prod=— · plan written 2026-12-01 · D1-D8 answered 2026-12-01 (§ 4, all at the recommended defaults) · no SQL applied · findings=F131 (advances; stays open)
 
 Owner finding: `docs/technical-reference.md` § 13 **F131** (catalog import is a single-operator dependency). This plan is
 the **first slice** named there on 2026-10-14 (`docs/weekly-newsletter-architecture.md` § 4 D9): a store admin loads the
@@ -235,6 +235,25 @@ D4 was accepted after this consequence was pointed out: while the weekly run sti
 re-upserts the month's catalog, so the hazard in § 0 item 3 (a date Run C corrected being put back) is **not** removed
 by this plan. It goes when the follow-up plan ends the weekly catalog run.
 
+**D4 reaffirmed 2026-12-01, after Rick asked whether the weekly catalog load could become monthly, with `check-dates.js`
+covering the dates.** Rick: *"You convinced me that adding the catalog as a weekly load is a better way to go for now."*
+So the weekly run keeps passing the catalog files, and nothing changes in `check-dates.js` or in this plan's scope.
+**Correction to the D4 row above:** its "Skipping it for a week costs a week's delay for new subscribers' auto-reserves
+and nothing else" is wrong. Measured from the distributors' files on disk (read only, using the import script's own
+normalizers):
+
+- `check-dates.js` only ever changes dates on listings already in the app; it cannot add one. The customer Catalog page
+  shows only the current month, so a listing not loaded while its month is current cannot be reserved there, and a
+  later re-import of that month does not change that.
+- After the first load of the 2026-11 month: PRH gained 27 listings between 10/30 and 11/25 (12 standard covers) and its
+  order cutoff changed on 54 of 771 listings (31 earlier); Lunar gained 40 codes after 10/28 (34 of them between 11/22
+  and 11/25). For 2026-10, Lunar gained 14 codes while October was current and 153 after it stopped being current.
+- A weekly load also does what `check-dates.js` does not: date changes on unreserved **PRH** titles, cover, description,
+  title and price fixes, the subscriber auto-reserve for anyone who subscribed mid-month, and the 90-day usage-log purge.
+- Not measured: how many of those late listings customers actually reserved (needs a read-only look at production).
+- Option left on the table, not built: go monthly after `check-dates.js` reports new current-month listings and corrects
+  unreserved PRH dates for the current (live) month; the subscriber catch-up would still need its own schedule.
+
 ---
 
 ## 5. Sessions (one concern each)
@@ -318,9 +337,9 @@ A session is done only when every box in its list is ticked (CLAUDE.md § Defini
 - [x] Teardown re-read 0 for anything the harness created (users, rows).
 - [x] § 10 Record filled; this doc's STATUS line and CLAUDE.md's planned entry updated.
 
-**S2**
-- [ ] The dialog on `arrivals.html` only (§ 3.1 steps 1-3), no Apply button rendered, no `app.js` change, no nav change.
-- [ ] V9 green (screenshots at 1350 and 390 px inspected; F166 layout-shift harness unchanged; full suite green on the deployed bytes, read from its own summary line).
+**S2** (the first two ticked 2026-12-01, evidence in § 10; the rest wait for Rick's `/promote-prod` and the two Fridays)
+- [x] The dialog on `arrivals.html` only (§ 3.1 steps 1-3), no Apply button rendered, no `app.js` change, no nav change.
+- [x] V9 green (screenshots at 1350 and 390 px inspected; F166 layout-shift harness unchanged; full suite green on the deployed bytes, read from its own summary line).
 - [ ] Promoted by Rick's `/promote-prod`; the function deployed to production from a worktree of `origin/main`, `verify_jwt` read before and after, artifact hash equal.
 - [ ] Soak reminders set with `/schedule-gate` for the two Fridays.
 - [ ] V10 green (Rick's two comparisons recorded in § 10).
@@ -481,3 +500,73 @@ preview of the April files reports 30 Lunar rows to be replaced, which is what a
 - The function's logs were not read. "No file content is logged" rests on the code: three log lines (missing
   configuration, a failed read's status, an unexpected error's name).
 - The full Playwright suite was not run (no page, script or style changed).
+
+### S2: the read-only dialog on This Week, on staging (2026-12-01)
+
+**What changed**
+- `arrivals.html` only, `0a32268` on `staging` (fast-forward from `feature/import-shipment-s2`, pushed; +423, 0 removed).
+  No `app.js`, `style.css`, `config.js`, nav, SQL or function change. CSS is inline in the page (`.ship-*`), and the
+  dialog is a native `<dialog>`.
+- An **Import shipment** button in the Store Manager toolbar and its dialog are built by `setupShipmentImport()`, which
+  only `runStoreManagerView()` calls, so neither exists for a customer or an impersonating admin. The button is added to
+  the still-hidden toolbar before the first render (F166).
+- Flow: drop zone and **Choose files** (`.csv`, several at once, a drop anywhere on the dialog works) → the whole set is
+  sent to `import-shipment` in `preview` mode on every change → a row per file (distributor pill, shipment or delivery
+  number, lines, free promos left out, lines with no in-store date) and the § 3.4 lines: books to load (PRH / Lunar /
+  copies / on-sale dates), quantity changes (old → new), unchanged, ⚠ Lunar rows that would be replaced (named), not
+  matched to the catalog, free promos by file, lines with no date, and the Tuesday line. A red file shows its reason and
+  there is no preview until it is removed. The footer reads "Preview only. Load this week with the import script as
+  usual." There is no Apply button anywhere.
+- Local only, never committed: `playwright/shipment-upload-ui-verify.mjs` (the dialog harness) and
+  `playwright/shipment-upload-cls-wrap.mjs` (runs the F166 harness with three temporary shipment rows for this week).
+
+**Checks**
+
+| Check | How | Result |
+|---|---|---|
+| Harness can fail | `shipment-upload-ui-verify.mjs` on the staging bytes before the push | red: no button for the store admin |
+| Working tree | same harness, `--local` (page served into the staging origin) | 50 passed, 0 failed. It first failed once, on **"Start over" showing when it should be hidden** (`.btn`'s `display` beat the `hidden` attribute); fixed with `.ship-dialog [hidden] { display: none; }` |
+| Deployed bytes | served `arrivals.html` hash vs the commit, then the harness against staging | `d32efcbdb38c8b4d` equal, 5 of 5 samples; harness 50 passed, 0 failed |
+| Who sees it | harness | customer: no button, no dialog; impersonating admin: none; store admin: one button, in the toolbar |
+| Preview truth | harness, real function, three seeded rows (1 changed, 1 unchanged, 1 replaced) | every number in the dialog equals the function's answer; the replaced row is named; changes read old → new |
+| Refusals | harness | empty file, a non-`.csv` file (no request is made) and a repeated file each give a red row and no preview; Remove brings it back; Start over clears |
+| Failures | harness, intercepted function | a 500 is shown once with Try again; no network says so; an answer arriving after Start over is ignored |
+| Keyboard | harness | Escape closes and focus returns to the button; Enter reopens it empty; Tab never reaches the page behind |
+| Safety | harness | a hostile file name is shown as text; the dialog does not print; the page's only calls beyond reads are its own visit log and the function; `weekly_shipment` changed only by the three seeds |
+| Widths | harness at 1350, 390 and 320 px, screenshots inspected | the dialog and footer fit; nothing overflows sideways; a long preview scrolls inside the dialog. Two details fixed after looking: dates read "Tue, Dec 1 and Wed, Dec 2", and the Remove button and line count share one row on a phone |
+| Layout shift (F166) | `shipment-upload-cls-wrap.mjs`, 0 / 2 / 12 exception rows, desktop and mobile profiles | before and after both read **0.001 desktop, 0.018 mobile** at every size; toolbar height 31 px at both |
+| Full suite | `npx playwright test --reporter=line`, run on the deployed bytes with the working tree on `staging` | **170 passed, 1 skipped, 0 failed, 0 flaky, 29.1 min**, read from the log's own summary line |
+| Teardown | a separate read-only script | 0 rows, profiles or auth users left from either harness; `weekly_shipment` back to 1397 |
+
+**Choices made while building**
+- The preview runs by itself whenever the file set changes (no separate "Preview" step); closing the dialog clears it, so
+  a preview always describes the database as it was when it was made.
+- It closes on Escape or Close, not on a click outside, so a stray click does not lose a preview.
+- Per-file counts are labelled "lines"; "books" is the plan's term for built rows and is used in the preview line, with
+  the copies beside it.
+- The Tuesday line is computed from the on-sale date's Monday-Sunday week and 15:00 UTC, on the viewer's clock. When
+  that time has passed it says so ("That week's arrivals email was due …"), because "load before" would then be false.
+- A client-side cap refuses a single file over 2 MB; the function's own limits decide everything else.
+
+**For Rick's `/promote-prod`** (this is the plan's S2 step 3): the PR against `main` carries `arrivals.html`, the
+`import-shipment` source and docs (staging also differs by `config.js` and the F125 migrations asymmetry, as always).
+No SQL. `app.js` is untouched, so `merge=ours` has nothing to drop. **Deploy `import-shipment` to production right after
+the merge, from a worktree of `origin/main`, with `--no-verify-jwt` (D6); it is a new function, so there is no live
+`verify_jwt` to preserve, but read the unauthenticated behaviour after, and hash the downloaded artifact against the
+source.** Until it is deployed the button answers with an error. A write-smoke is not needed (read-only, nothing touches
+`Preorders`).
+
+**For the soak (V10, Rick):** preview the week's files in the dialog, then run Run B as usual, and compare. The dialog's
+numbers map to the CLI's lines like this: per-file lines = `N rows`; free promos = `N promos filtered`; "books will be
+loaded" with its PRH / Lunar split = `Upserting N shipment rows (x PRH via UPC/delivery, y Lunar via item_code)`; "not
+matched to the catalog" = the `Unmatched` lines. The CLI counts matches before repeated lines are merged and the preview
+counts built rows, so a week with repeated lines can differ by exactly those lines.
+
+**Not verified**
+- Production, in any way. The function is not deployed there yet.
+- Safari or iOS (WebKit), and a real phone. Chromium only, with Playwright's touch emulation.
+- The operating system's file picker and a real drag from a folder: files were set on the input and dropped as synthetic
+  events.
+- Rick's own look at it. The soak (V10) has not started and no reminders are set yet; they are set after the promotion,
+  for the two Fridays that follow it.
+- The 15:00 UTC Tuesday time is the cron's schedule as recorded in CLAUDE.md; the production cron was not read.
