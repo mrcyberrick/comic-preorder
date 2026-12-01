@@ -286,6 +286,40 @@ bytes:
 Teardown after every staging check: rows created by a check are deleted and re-read (0 left). Fixture invoices are never
 committed.
 
+### 6a. Completion criteria by session
+
+A session is done only when every box in its list is ticked (CLAUDE.md § Definition of Done).
+
+**S1**
+- [ ] Rick's answers to D6, D7 and D8 recorded in § 4 (his word "defaults" counts; quote it).
+- [ ] `npm:csv-parse@5.6.0/sync` confirmed loading in the staging Edge runtime, or the replacement parser named here.
+- [ ] Fixture weeks gathered in the scripts folder (local only) and listed in § 10 by file name and what each covers; none committed to either repo.
+- [ ] Scripts repo: `normalizeShipment` and `buildCatalogIdMap` exported from both `import.js` and `import-staging.js`; the two-copies rule (§ 3.6) in both header comments; unit suite green; merged to scripts `main` and pushed.
+- [ ] `supabase/functions/import-shipment/index.ts` on `staging` (feature branch, `--ff-only`), with the two-copies rule in its header and **no write code** (the grep in S1 step 4 recorded with its result).
+- [ ] Deployed to staging `--no-verify-jwt`; `verify_jwt` read OFF by behaviour after the deploy; the downloaded artifact's hash equals the committed source.
+- [ ] Harness `playwright/shipment-upload-parity.mjs` (local only): V1, V2, V3, V4 green, and V1's broken-copy control seen red.
+- [ ] Teardown re-read 0 for anything the harness created (users, rows).
+- [ ] § 10 Record filled; this doc's STATUS line and CLAUDE.md's planned entry updated.
+
+**S2**
+- [ ] The dialog on `arrivals.html` only (§ 3.1 steps 1-3), no Apply button rendered, no `app.js` change, no nav change.
+- [ ] V9 green (screenshots at 1350 and 390 px inspected; F166 layout-shift harness unchanged; full suite green on the deployed bytes, read from its own summary line).
+- [ ] Promoted by Rick's `/promote-prod`; the function deployed to production from a worktree of `origin/main`, `verify_jwt` read before and after, artifact hash equal.
+- [ ] Soak reminders set with `/schedule-gate` for the two Fridays.
+- [ ] V10 green (Rick's two comparisons recorded in § 10).
+
+**S3**
+- [ ] The SQL file under `docs/sql/` with a STATUS line and a VERDICT query; applied on staging by Rick; grants read service_role only.
+- [ ] Apply mode and the Apply button on staging; V5, V6, V7 green.
+
+**S4**
+- [ ] Step 9 on apply; V8 green.
+
+**S5**
+- [ ] Production SQL applied first, then `/promote-prod`, then the function redeployed (same checks as S2).
+- [ ] `docs/import-sop.md` Run B rewritten.
+- [ ] V11 green; this doc's STATUS set to COMPLETE; CLAUDE.md and § 13 F131 updated.
+
 ---
 
 ## 7. Risks, and how each is handled
