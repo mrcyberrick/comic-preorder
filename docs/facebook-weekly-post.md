@@ -766,6 +766,20 @@ role on both the app and the Page). **Not established:** whether the two existin
 when the app goes Live, or must be re-posted; whether the token survives the mode switch (a dry run's
 token check will show it).
 
+**2026-12-02, read from the runs (Rick: "The post failed to reach the Production page and the date was wrong on the graphic").**
+(1) **The automatic posts DID run and post, to the real Page:** Tue 11-17 run `44225863158` (week 11-16, "Nov 18!", 113
+arrivals, `Posted: .../posts/1803977088403905`) and Tue 11-24 run `45543865625` (week 11-23, "Nov 25!", 104 arrivals,
+`Posted: .../posts/1813172670817680`), each with the token check reading "never expires, data access until 2027-02-09".
+**The public cannot see them:** Rick's signed-out view still shows his own NOV 4 hand post (Nov 3, 8:28 PM) as the newest,
+so the "wrong date" is the newest post the public CAN see, not a wrong picture. The Weekly Post app is still in
+Development mode (Publish needs Meta Business verification, 2026-11-11 entry); whether verification was started is not
+recorded. (2) **This week's newsletter cron started about 19.5 hours late:** scheduled run `46926661813` started
+Wed 2026-12-02 16:33:59Z and sent by 16:38:45Z (82 titles, feed commit `0161e7d3`). **"Post to Facebook" had NOT
+started by 16:55Z**, 16 minutes after it finished (earlier weeks started within about 5 minutes); cause not established.
+(3) Dry run `46929686559` (posts nothing) built this week's picture: DEC 2, 82 new arrivals, Infernal Hulk vs.
+Avengers #1 | Iron Man #12 | Maximum X-Men #1, token check green, cache key `fb-posted-218209818226021-2026-11-30` not
+present. Downloaded for a hand post.
+
 ## References
 
 `docs/weekly-newsletter-architecture.md` · `docs/f135-decouple-feed-publish.md` ·
