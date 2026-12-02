@@ -595,3 +595,50 @@ connectors (the server attaches the account's by default; they were cleared), an
 only remind. The soak is for Rick: preview the week's files in the dialog, then run Run B and compare (the mapping is in
 the S2 record above), and tell Claude what matched or differed. S3 may start on staging during the soak; nothing is
 promoted until V10 is green.
+
+### Extra observation: a midweek PRH delivery, preview against the dry run (2026-12-02, Wed)
+
+**This is not one of the two soak Fridays and does not count toward V10.** It is one extra, PRH-only data point, taken the
+first time the production dialog was used (Rick's own look, signed in as himself). It does not cover the Lunar path.
+
+Rick had a midweek Random House delivery. He previewed it in the production **Import shipment** dialog, then ran
+`node .\import.js ... --no-write` (the dry run) with the same file and pasted both. **The real run had not been reported
+when this was written**, so what the real run wrote is not recorded here.
+
+| What | Preview (dialog) | Dry run (`import.js --no-write`) |
+|---|---|---|
+| Delivery | 0076442434 | 0076442434 |
+| Rows | 20 books to load | 20 rows |
+| Split | 20 PRH, 0 Lunar | 20 PRH, 0 Lunar |
+| On-sale date | Wed 2026-12-02 | 2026-12-02 |
+| Matched to catalog | no unmatched titles shown | 20 of 20 |
+| Copies | 75 | not printed |
+| Existing rows replaced / quantity changes | none shown | not reported by an upsert |
+
+**Result: they agree on every fact both report.** The one thing the CLI cannot confirm is the 75 copies. The check after
+the real run: `weekly_shipment` rows for PRH and on-sale 2026-12-02 should rise by 20 rows and 75 copies (count them before
+and after). The file was renamed (`Shipment-detail-PRH.csv`), so the delivery number was the identity check.
+
+**What the preview did not show, and the dry run did: seven in-store-date changes.** The real run also re-upserts the
+catalog (plan D4), and the dry run listed two reserved titles (KING SPAWN #64 CVR A, 2027-02-24 to 2027-03-03; SPAWN #384
+CVR A, 2027-02-17 to 2027-03-17) and five unreserved titles, all moving later from February to March 2027. Read from the
+scripts folder, not from Lunar: no Run C log or unreserved-log names either Spawn title, the last Run C was 2026-11-25,
+and the day's Lunar and PRH catalog files were downloaded the morning of 2026-12-02 (about 09:57 to 10:02). So the reading is
+a fresher file correcting the database, **not** an older file undoing a Run C correction. **Which date is right was not
+checked against Lunar's site.** This is exactly the D4 consequence plan § 4 already records (the weekly catalog re-upsert
+stays, and can move dates); a late-file load with brand-new catalog CSVs makes it visible in a way the preview, which reads
+only the shipment files, cannot.
+
+**The email gap, which the preview warned about and the CLI did not.** The Tuesday arrivals email (cron, Tuesday 15:00 UTC)
+had already run, so a customer whose only title this week is in this midweek delivery was not emailed; This Week will show
+the shipment once it is loaded, with no email. The function that sends it (`notify-arrivals`) skips anyone already emailed
+for the week, so a manual run after the load would reach only customers not yet emailed (its `dry_run` shows the count
+first). **Not run, and not decided: whether to send.** Read from the source, not tested for this case.
+
+**For S3 to S5 (a question, nothing decided):** a midweek load is a normal event, so the apply step may want to say, in the
+same words as the preview's warning, that no email will go for this week's late shipment, and offer the manual send. That is a
+product call for Rick before S4.
+
+Other dry-run lines read as expected: 76 subscriptions, 31 already reserved, 0 to insert; 3 withdrawn titles, none
+reappearing; 4 reservations to auto-fulfil, all with an arrival record. "9 incoming items already exist under a different
+catalog_month" has no baseline here, so it is recorded, not judged.
