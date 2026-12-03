@@ -1,19 +1,25 @@
 const MAIL_FROM_EMAIL = Deno.env.get('MAIL_FROM_EMAIL') ?? 'noreply@mrcyberrick.us'
 
 // ── F72 G-F shared tenant-identity block — BEGIN ─────────────────────────────
-// Byte-identical in approve-customer, invite-customer, notify-customers,
-// reset-password and send-my-list; a grep gate checks the five copies match
-// (docs/f72-g-f-mail-and-signup-gate.md, V2). Every tenant's own display_name
-// is shown, both tiers; plan = 'pro' adds the shop address and phone. On any
-// lookup failure the mail says PULLLIST, never MAIL_FROM_NAME (that secret
-// holds the founding tenant's name, so falling back to it re-leaks it).
+// Byte-identical in approve-customer, convert-paper-customer, invite-customer,
+// notify-arrivals, notify-customers, reset-password and send-my-list; a test
+// checks the seven copies match (test/store-contact-mail.test.mjs; first gated
+// in docs/f72-g-f-mail-and-signup-gate.md, V2). Every tenant's own display_name
+// is shown, both tiers; plan = 'pro' adds the shop's own street address and
+// phone, read from its tenants row (store contact S2,
+// docs/store-contact-and-colors.md). An empty field omits its part, and there is
+// no fallback to any other shop's details. On any lookup failure the mail says
+// PULLLIST, never MAIL_FROM_NAME (that secret holds the founding tenant's name,
+// so falling back to it re-leaks it).
 const PLATFORM_NAME = 'PULLLIST'
 
-// Q14: the only `pro` tenant is the founding store, so the paid contact line is
-// a literal. A second paid tenant needs it read from the tenants row instead.
-const PAID_CONTACT_HTML = '40 W Main St. Rockaway, NJ 07866 &middot; (973) 586-9182'
-
-type TenantIdentity = { storeName: string; isPaid: boolean; location: string }
+type TenantIdentity = {
+  storeName: string
+  isPaid: boolean
+  location: string
+  contactPhone: string
+  postalAddress: string
+}
 
 function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -25,16 +31,28 @@ function mailFromName(t: TenantIdentity): string {
   return t.storeName.replace(/[<>"\r\n]/g, '').trim() || PLATFORM_NAME
 }
 
+// The paid footer's contact text: the escaped non-empty parts of [street
+// address, phone] joined with ' &middot; '. Empty when both are blank, and the
+// caller then omits its contact line. `address` lets an email that must print a
+// postal address (the catalog email; the arrivals email when it carries picks)
+// pass tenants.location when the street address is blank.
+function paidContactHtml(t: TenantIdentity, address: string = t.postalAddress): string {
+  return [address, t.contactPhone]
+    .filter(s => s)
+    .map(s => escapeHtml(s).replace(/"/g, '&quot;').replace(/'/g, '&#39;'))
+    .join(' &middot; ')
+}
+
 async function fetchTenantIdentity(
   supabaseUrl: string | undefined,
   serviceKey: string | undefined,
   tenantId: string | null | undefined,
 ): Promise<TenantIdentity> {
-  const fallback: TenantIdentity = { storeName: PLATFORM_NAME, isPaid: false, location: '' }
+  const fallback: TenantIdentity = { storeName: PLATFORM_NAME, isPaid: false, location: '', contactPhone: '', postalAddress: '' }
   if (!supabaseUrl || !serviceKey || !tenantId) return fallback
   try {
     const res = await fetch(
-      `${supabaseUrl}/rest/v1/tenants?id=eq.${encodeURIComponent(tenantId)}&select=display_name,plan,location`,
+      `${supabaseUrl}/rest/v1/tenants?id=eq.${encodeURIComponent(tenantId)}&select=display_name,plan,location,contact_phone,postal_address`,
       { headers: { Authorization: `Bearer ${serviceKey}`, apikey: serviceKey, Accept: 'application/json' } },
     )
     if (!res.ok) return fallback
@@ -42,9 +60,11 @@ async function fetchTenantIdentity(
     const row = Array.isArray(rows) ? rows[0] : undefined
     if (!row) return fallback
     return {
-      storeName: (typeof row.display_name === 'string' && row.display_name.trim()) ? row.display_name : PLATFORM_NAME,
-      isPaid:    row.plan === 'pro',
-      location:  typeof row.location === 'string' ? row.location.trim() : '',
+      storeName:     (typeof row.display_name === 'string' && row.display_name.trim()) ? row.display_name : PLATFORM_NAME,
+      isPaid:        row.plan === 'pro',
+      location:      typeof row.location === 'string' ? row.location.trim() : '',
+      contactPhone:  typeof row.contact_phone === 'string' ? row.contact_phone.trim() : '',
+      postalAddress: typeof row.postal_address === 'string' ? row.postal_address.trim() : '',
     }
   } catch (err) {
     console.warn('fetchTenantIdentity: lookup failed', String(err))
@@ -382,25 +402,26 @@ Deno.serve(async (req) => {
     }
 
     // F72 G-F: the shop's own identity. This is the one promotional email, so
-    // its footer must carry a postal address on BOTH tiers (decision Q13):
-    // plan = 'pro' keeps today's footer; a free shop shows its own
-    // tenants.location, and with no location on file nothing is sent.
+    // its footer must carry a postal address on BOTH tiers (decision Q13).
+    // Store contact S2: that address is tenants.postal_address, else
+    // tenants.location (the town, what a free shop showed before S2), and with
+    // neither on file nothing is sent. plan = 'pro' adds the shop's phone; a paid
+    // shop with no phone on file is not asked to be called.
     const tenant    = await fetchTenantIdentity(SUPABASE_URL, SUPABASE_SERVICE, callerTenantId)
     const safeStore = escapeHtml(tenant.storeName)
-    let contactLine: string
-    if (tenant.isPaid) {
-      contactLine = 'Questions? Stop by or give us a call.<br>'
-        + safeStore + ' &middot; ' + PAID_CONTACT_HTML
-    } else if (tenant.location) {
-      contactLine = 'Questions? Stop by the shop.<br>'
-        + safeStore + ' &middot; ' + escapeHtml(tenant.location)
-    } else {
-      console.warn('notify-customers: no postal address (tenants.location) for tenant', callerTenantId, '- not sending')
+    const postalAddress = tenant.postalAddress || tenant.location
+    if (!postalAddress) {
+      console.warn('notify-customers: no postal address (tenants.postal_address or location) for tenant', callerTenantId, '- not sending')
       return Response.json(
-        { error: 'No shop postal address on file (tenants.location); catalog email not sent' },
+        { error: 'No shop postal address on file (tenants.postal_address or tenants.location); catalog email not sent' },
         { status: 422, headers: corsHeaders },
       )
     }
+    const contactLine = (tenant.isPaid && tenant.contactPhone
+      ? 'Questions? Stop by or give us a call.<br>'
+      : 'Questions? Stop by the shop.<br>')
+      + safeStore + ' &middot; '
+      + (tenant.isPaid ? paidContactHtml(tenant, postalAddress) : escapeHtml(postalAddress))
 
     // Fetch all non-admin customers scoped to the caller's tenant.
     // Paper customers (@paper.pulllist.local) are excluded from the recipient list below.
@@ -414,17 +435,6 @@ Deno.serve(async (req) => {
       return Response.json({ error: 'No customers found' }, { status: 404, headers: corsHeaders })
     }
 
-    // Fetch emails from auth.users for each profile
-    const usersRes = await fetch(
-      SUPABASE_URL + '/auth/v1/admin/users?per_page=1000',
-      { headers: authHeaders }
-    )
-    const usersData = await usersRes.json()
-    const userMap: Record<string, string> = {}
-    ;(usersData.users || []).forEach((u: { id: string; email: string }) => {
-      userMap[u.id] = u.email
-    })
-
     // Build recipient list — skip paper placeholder emails and rows with no email.
     // A customer who switched the catalog email off (My Account, or the link in an email) gets
     // nothing, whatever their account state: a mail client's one-click unsubscribe is honoured for
@@ -434,18 +444,58 @@ Deno.serve(async (req) => {
       email_catalog: boolean | null; email_picks: boolean | null
     }
     const skippedCatalogOff = profiles.filter((p: CatalogProfile) => p.email_catalog === false).length
-    const recipients = profiles
-      .filter((p: CatalogProfile) => p.email_catalog !== false)
-      .map((p: CatalogProfile) => ({
-        id: p.id, name: p.full_name, email: userMap[p.id],
+    const emailable = profiles.filter((p: CatalogProfile) => p.email_catalog !== false)
+
+    // F184: read each emailable customer's address by id, as notify-arrivals does. This used to be
+    // ONE auth/v1/admin/users?per_page=1000 read of every user on the project (all shops together),
+    // so past 1,000 users the oldest customers silently got no email. Now only this shop's profiles
+    // that will be emailed are read (a customer who switched the email off is never read). A read
+    // that 404s, fails or throws, or an auth user with no address, drops that one customer and is
+    // COUNTED (skipped_no_email); it never stops the send. 8 reads at a time: each is one small
+    // lookup by id, 1,000 customers take about 125 rounds (seconds, against the send loop's own
+    // 100 ms per email), and 8 is small enough not to burst the auth server.
+    const emailById = new Map<string, string>()
+    const noEmail: string[] = []
+    await inBatches(emailable, 8, async (p: CatalogProfile) => {
+      let reason = ''
+      try {
+        const res = await fetch(SUPABASE_URL + '/auth/v1/admin/users/' + encodeURIComponent(p.id), { headers: authHeaders })
+        if (!res.ok) {
+          reason = 'HTTP ' + res.status
+          await res.body?.cancel().catch(() => {})
+        } else {
+          const u = await res.json()
+          if (typeof u?.email === 'string' && u.email) emailById.set(p.id, u.email)
+          else reason = 'no email on auth user'
+        }
+      } catch (err) {
+        reason = String(err)
+      }
+      if (reason) noEmail.push(p.id + ' (' + reason + ')')
+    })
+    if (noEmail.length) {
+      console.warn('notify-customers:', noEmail.length, 'customer(s) dropped, no email address could be read:',
+        noEmail.slice(0, 20).join(', ') + (noEmail.length > 20 ? ', ...' : ''))
+    }
+
+    const withEmail = emailable.flatMap((p: CatalogProfile) => {
+      const email = emailById.get(p.id)
+      return email ? [{
+        id: p.id, name: p.full_name, email,
         // Top Picks are promotional: only an active, non-paper account that has them on (O1).
         // Pending and paused accounts keep the catalog notice, without picks.
         wantsPicks: p.status === 'active' && p.is_paper !== true && p.email_picks !== false,
-      }))
-      .filter((r: { email?: string }) => r.email && !r.email.endsWith('@paper.pulllist.local'))
+      }] : []
+    })
+    // Paper customers' placeholder addresses are never mailed (unchanged); counted on their own,
+    // since they are expected every month and would hide a real drop inside skipped_no_email.
+    const isPaperAddress = (r: { email: string }) => r.email.endsWith('@paper.pulllist.local')
+    const skippedPaper = withEmail.filter(isPaperAddress).length
+    const recipients = withEmail.filter((r: { email: string }) => !isPaperAddress(r))
 
     console.log('Sending catalog notification to', recipients.length, 'customers for', catalog_month,
-      '(', skippedCatalogOff, 'skipped: catalog email switched off )')
+      '(', skippedCatalogOff, 'skipped: catalog email switched off,', noEmail.length, 'skipped: no email address,',
+      skippedPaper, 'skipped: paper )')
 
     // Read each picks-eligible customer's picks ahead of the send loop, a few at a time, so the
     // sends are not held up one read at a time. This shop's postal address is already guaranteed
@@ -536,8 +586,12 @@ Deno.serve(async (req) => {
       await new Promise(resolve => setTimeout(resolve, 100))
     }
 
-    console.log('Notification complete. Sent:', sent, 'Failed:', failed, 'With picks:', withPicks, 'Skipped (catalog email off):', skippedCatalogOff)
-    return Response.json({ success: true, sent, failed, with_picks: withPicks, skipped_catalog_off: skippedCatalogOff }, { headers: corsHeaders })
+    console.log('Notification complete. Sent:', sent, 'Failed:', failed, 'With picks:', withPicks, 'Skipped (catalog email off):', skippedCatalogOff,
+      'Skipped (no email address):', noEmail.length, 'Skipped (paper):', skippedPaper)
+    return Response.json({
+      success: true, sent, failed, with_picks: withPicks, skipped_catalog_off: skippedCatalogOff,
+      skipped_no_email: noEmail.length, skipped_paper: skippedPaper,
+    }, { headers: corsHeaders })
 
   } catch (err) {
     console.error('Unexpected error:', String(err))
