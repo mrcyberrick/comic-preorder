@@ -102,6 +102,17 @@
     <div id="deadline-hero" class="deadline-hero" style="display:none" role="status" aria-live="polite"></div>
   </div>
 
+  <!-- Shown only when a ?pick= link (the Top picks in the emails) cannot open its title (F185).
+       Stays until closed, unlike a toast. Here, under the header, so a phone sees it without
+       scrolling. Filled by showPickNotice() below. -->
+  <div id="pick-notice" class="alert alert-error" role="status" aria-live="polite"
+       style="display:none;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:24px">
+    <span id="pick-notice-text"></span>
+    <button type="button" id="pick-notice-close" aria-label="Dismiss"
+      style="background:none;border:none;color:inherit;cursor:pointer;font-size:1.2rem;line-height:1;
+             padding:6px 10px;margin:-6px -10px -6px 0;flex-shrink:0">&times;</button>
+  </div>
+
   <!-- Order Deadline Banner — populated and shown by JS after FOC date is fetched -->
   <div id="deadline-banner" class="deadline-banner" style="display:none" role="status" aria-live="polite"></div>
 
@@ -2065,7 +2076,15 @@
   // and the store orders each reservation for that customer. Signed out, initNav() stashed this
   // URL (PostAuthRedirect) and sign-in brought the customer back to it. Works on a phone too: the
   // rail is desktop-only, the modal is not. The parameters are removed first, so a reload neither
-  // reopens the title nor logs it twice. An id this shop cannot see (RLS) opens nothing.
+  // reopens the title nor logs it twice. An id this shop cannot see (RLS) opens nothing, and the
+  // page says so in a notice that stays until closed (F185). A lookup that FAILS says it could
+  // not load the title: it must not claim the title is gone.
+  const showPickNotice = message => {
+    const box = document.getElementById('pick-notice');
+    document.getElementById('pick-notice-text').textContent = message;
+    document.getElementById('pick-notice-close').onclick = () => { box.style.display = 'none'; };
+    box.style.display = 'flex';
+  };
   {
     const params = new URLSearchParams(window.location.search);
     const pickId = params.get('pick');
@@ -2076,18 +2095,20 @@
       const rest = params.toString();
       history.replaceState(null, '', window.location.pathname + (rest ? `?${rest}` : '') + window.location.hash);
       if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(pickId)) {
-        const { data: row } = await db.from('catalog').select('*').eq('id', pickId).maybeSingle();
-        if (row) {
+        const { data: row, error } = await db.from('catalog').select('*').eq('id', pickId).maybeSingle();
+        if (error) {
+          showPickNotice("We couldn't load that title just now. Please open the link again in a moment.");
+        } else if (row) {
           pickItems.set(row.id, row);   // openModal() and toggleReserve() resolve rows from here too
           openModal(row.id);
           if (!profile?.is_admin && !AdminContext.isActive()) {
             UsageEvents.pickOpened(user.id, { source, catalogId: row.id });
           }
         } else {
-          toast('That title is no longer in the catalog.', 'error');
+          showPickNotice('That title is no longer in the catalog. You can browse the catalog below.');
         }
       } else {
-        toast('That link does not point to a title.', 'error');
+        showPickNotice('That link does not point to a title. You can browse the catalog below.');
       }
     }
   }
