@@ -45,7 +45,20 @@ How (it is a dashboard Artifact; the cards are one attached JSON file, not page 
 4. `Artifact` publish with `url`, `asset: true`, `file_path` = the edited JSON.
 5. `ArtifactData` `update` `datasets/tasks` with `if_version` = the version from step 1:
    `source: {kind: "file", name: "pulllist-tasks.json", url: <new blob url>}` and
-   `updated: {at: <ISO time>, by: "Claude for Rick"}`. Don't edit the page itself.
+   `updated: {at: <ISO time>, by: "Claude for Rick"}`. Don't edit the page itself,
+   except the dated lines named under Main points below.
+
+**Main points** (the numbered cards at the top of the board) come from a second dataset,
+`datasets/review` (file `pulllist-board-review.json`, rows `rank, tone`
+(`urgent`/`warn`/`info`), `headline, detail, due, cards` (comma-separated card ids),
+`metric` (`rick_queue` adds the live "N of M open tasks need Rick" line, else `""`)).
+If a point is finished, past its date, or contradicted by a card you moved, rewrite the set
+as of today: download it the same way, edit, upload, then `update` `datasets/review` with its
+`if_version`, the new `source.url`, a dated `title` ("Main points from the 3 Dec review")
+and `updated`. Every id in `cards` must exist in the task rows. The page's line "From the
+board review on <date>." is page text: change it with `ArtifactData` `str_replace` on
+`files/index.html`, field `text` (only that line, and any other sentence a moved card has
+made false).
 
 In the status update, name which cards moved, and list any cards you saw were stale but
 did not touch. If nothing the board tracks changed, write "Board: no change".
