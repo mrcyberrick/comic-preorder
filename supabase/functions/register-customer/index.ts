@@ -60,6 +60,9 @@ function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
+// Store contact S2: the shop's own phone and street address (trimmed; '' when not on file).
+type StoreContact = { phone: string; address: string }
+
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -76,9 +79,10 @@ async function provisionPendingCustomer(opts: {
   email: string
   storeName: string
   isPaid: boolean
+  contact: StoreContact
   signupSource: string | null
 }): Promise<Response> {
-  const { SUPABASE_URL, SUPABASE_SERVICE, RESEND_API_KEY, tenantId, fullName, email, storeName, isPaid, signupSource } = opts
+  const { SUPABASE_URL, SUPABASE_SERVICE, RESEND_API_KEY, tenantId, fullName, email, storeName, isPaid, contact, signupSource } = opts
 
   // ── Create Supabase auth user (no password, email pre-confirmed) ──
   const createRes = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
@@ -171,7 +175,7 @@ async function provisionPendingCustomer(opts: {
       from:    `${storeName} <${MAIL_FROM_EMAIL}>`,
       to:      email,
       subject: `${storeName} — Your PULLLIST access is being set up`,
-      html:    buildPendingEmail(fullName, magicUrl, storeName, isPaid),
+      html:    buildPendingEmail(fullName, magicUrl, storeName, isPaid, contact),
     }),
   })
 
@@ -267,7 +271,7 @@ Deno.serve(async (req) => {
     //    plan § the hard design question for the accepted low-severity posture
     //    of a caller posting a different tenant's slug). ──────────────────
     const tenantLookupRes = await fetch(
-      `${SUPABASE_URL}/rest/v1/tenants?slug=eq.${encodeURIComponent(slug)}&select=id,slug,display_name,plan`,
+      `${SUPABASE_URL}/rest/v1/tenants?slug=eq.${encodeURIComponent(slug)}&select=id,slug,display_name,plan,contact_phone,postal_address`,
       {
         headers: {
           'Authorization': `Bearer ${SUPABASE_SERVICE}`,
@@ -292,12 +296,17 @@ Deno.serve(async (req) => {
     // for every signup until this change, which is F72's actual defect).
     const storeName = (matchedTenant?.display_name as string | undefined) || MAIL_FROM_NAME
     const isPaid    = matchedTenant?.plan === 'pro'
+    // Store contact S2: the shop's own street address and phone, from its tenants row.
+    const contact: StoreContact = {
+      phone:   typeof matchedTenant?.contact_phone === 'string' ? matchedTenant.contact_phone.trim() : '',
+      address: typeof matchedTenant?.postal_address === 'string' ? matchedTenant.postal_address.trim() : '',
+    }
 
     console.log(`register-customer: native signup ${name} <${email}> for tenant slug "${slug}"`)
 
     return await provisionPendingCustomer({
       SUPABASE_URL, SUPABASE_SERVICE, RESEND_API_KEY,
-      tenantId, fullName: name, email, storeName, isPaid, signupSource,
+      tenantId, fullName: name, email, storeName, isPaid, contact, signupSource,
     })
 
   } catch (err) {
@@ -315,14 +324,25 @@ Deno.serve(async (req) => {
 // of tenant until this change. For the founding (paid) tenant storeName
 // equals that exact literal, so its rendered email is byte-identical to
 // before this change — verified live (V4).
-function buildPendingEmail(name: string, magicUrl: string, storeName: string, isPaid: boolean): string {
+//
+// Store contact S2: the address and phone are the shop's own (tenants
+// postal_address / contact_phone), not a literal. The contact line is the
+// escaped non-empty parts of [address, phone] joined with ' &middot; ', the
+// same rule as paidContactHtml() in the other mail functions' shared
+// tenant-identity block; with neither on file it is left out. The "Call us"
+// bullet appears only when a phone is on file.
+function buildPendingEmail(name: string, magicUrl: string, storeName: string, isPaid: boolean, contact: StoreContact): string {
   const safeStore = escapeHtml(storeName)
-  const phoneBullet = isPaid
-    ? '<br>\n        &#10003;&nbsp; Questions? Call us at (973) 586-9182'
+  const escapeText = (s: string) => escapeHtml(s).replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+  const contactHtml = isPaid
+    ? [contact.address, contact.phone].filter(s => s).map(escapeText).join(' &middot; ')
     : ''
-  const contactParagraph = isPaid
+  const phoneBullet = isPaid && contact.phone
+    ? '<br>\n        &#10003;&nbsp; Questions? Call us at ' + escapeText(contact.phone)
+    : ''
+  const contactParagraph = contactHtml
     ? `    <p style="margin-top:24px;font-size:0.78rem;color:#666;line-height:1.6">
-      ${safeStore} &middot; 40 W Main St. Rockaway, NJ 07866 &middot; (973) 586-9182
+      ${safeStore} &middot; ${contactHtml}
     </p>
 `
     : ''
