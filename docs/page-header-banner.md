@@ -1,8 +1,12 @@
 # Page header banner — brandable art beside the title on the four customer pages
 
-**STATUS:** IN PROGRESS | staging=2026-10-02 (the follow-ups in sections 9, 10 and 11 are on staging only) | prod=2026-10-02 (PR #166, merge dc94e29: the first banner build, with the v1 art, the bolt on the art's edge and the old catalog subtitle) | findings=— (feature build, not a defect; **F169 is the next free finding ID**). Section 9-11 follow-ups NOT promoted; live write-smoke on production still owed by Rick; see CLAUDE.md.
+**STATUS:** COMPLETE | staging=2026-10-02 (sections 1-11), 2026-11-24 (section 12) | prod=2026-10-02 (PR #166, merge dc94e29, first build; PR #167, merge 5fc1b6c, sections 9-11), 2026-11-24 (PR #192, merge 699ec6d, section 12 snow) | findings=none (feature build, not a defect)
 
-**Last verified against live: 2026-10-02** (production serving PR #166's bytes, verified byte-identical to `origin/main` on both hostnames).
+*(This line read "IN PROGRESS | staging=2026-10-02 (the follow-ups in sections 9, 10 and 11 are on staging only) | prod=2026-10-02 ... Section 9-11 follow-ups NOT promoted; live write-smoke on production still owed by Rick" until 2026-12-03. Sections 9-11 shipped as PR #167 (merge 5fc1b6c) on 2026-10-02; section 12 shipped as PR #192 (merge 699ec6d) on 2026-11-24. The write-smoke concern was answered by real production traffic on 2026-10-04: reserve and cancel events were logged after the merge.)*
+
+**Last verified against live: 2026-10-04** (PR #167's bytes on both production hostnames equal to `origin/main`; not re-read 2026-12-03).
+
+*(This line read "**Last verified against live: 2026-10-02** (production serving PR #166's bytes, verified byte-identical to `origin/main` on both hostnames)." until 2026-12-03.)*
 
 ## 1. What this is
 
