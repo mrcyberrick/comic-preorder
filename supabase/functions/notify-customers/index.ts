@@ -414,17 +414,6 @@ Deno.serve(async (req) => {
       return Response.json({ error: 'No customers found' }, { status: 404, headers: corsHeaders })
     }
 
-    // Fetch emails from auth.users for each profile
-    const usersRes = await fetch(
-      SUPABASE_URL + '/auth/v1/admin/users?per_page=1000',
-      { headers: authHeaders }
-    )
-    const usersData = await usersRes.json()
-    const userMap: Record<string, string> = {}
-    ;(usersData.users || []).forEach((u: { id: string; email: string }) => {
-      userMap[u.id] = u.email
-    })
-
     // Build recipient list — skip paper placeholder emails and rows with no email.
     // A customer who switched the catalog email off (My Account, or the link in an email) gets
     // nothing, whatever their account state: a mail client's one-click unsubscribe is honoured for
@@ -434,18 +423,58 @@ Deno.serve(async (req) => {
       email_catalog: boolean | null; email_picks: boolean | null
     }
     const skippedCatalogOff = profiles.filter((p: CatalogProfile) => p.email_catalog === false).length
-    const recipients = profiles
-      .filter((p: CatalogProfile) => p.email_catalog !== false)
-      .map((p: CatalogProfile) => ({
-        id: p.id, name: p.full_name, email: userMap[p.id],
+    const emailable = profiles.filter((p: CatalogProfile) => p.email_catalog !== false)
+
+    // F184: read each emailable customer's address by id, as notify-arrivals does. This used to be
+    // ONE auth/v1/admin/users?per_page=1000 read of every user on the project (all shops together),
+    // so past 1,000 users the oldest customers silently got no email. Now only this shop's profiles
+    // that will be emailed are read (a customer who switched the email off is never read). A read
+    // that 404s, fails or throws, or an auth user with no address, drops that one customer and is
+    // COUNTED (skipped_no_email); it never stops the send. 8 reads at a time: each is one small
+    // lookup by id, 1,000 customers take about 125 rounds (seconds, against the send loop's own
+    // 100 ms per email), and 8 is small enough not to burst the auth server.
+    const emailById = new Map<string, string>()
+    const noEmail: string[] = []
+    await inBatches(emailable, 8, async (p: CatalogProfile) => {
+      let reason = ''
+      try {
+        const res = await fetch(SUPABASE_URL + '/auth/v1/admin/users/' + encodeURIComponent(p.id), { headers: authHeaders })
+        if (!res.ok) {
+          reason = 'HTTP ' + res.status
+          await res.body?.cancel().catch(() => {})
+        } else {
+          const u = await res.json()
+          if (typeof u?.email === 'string' && u.email) emailById.set(p.id, u.email)
+          else reason = 'no email on auth user'
+        }
+      } catch (err) {
+        reason = String(err)
+      }
+      if (reason) noEmail.push(p.id + ' (' + reason + ')')
+    })
+    if (noEmail.length) {
+      console.warn('notify-customers:', noEmail.length, 'customer(s) dropped, no email address could be read:',
+        noEmail.slice(0, 20).join(', ') + (noEmail.length > 20 ? ', ...' : ''))
+    }
+
+    const withEmail = emailable.flatMap((p: CatalogProfile) => {
+      const email = emailById.get(p.id)
+      return email ? [{
+        id: p.id, name: p.full_name, email,
         // Top Picks are promotional: only an active, non-paper account that has them on (O1).
         // Pending and paused accounts keep the catalog notice, without picks.
         wantsPicks: p.status === 'active' && p.is_paper !== true && p.email_picks !== false,
-      }))
-      .filter((r: { email?: string }) => r.email && !r.email.endsWith('@paper.pulllist.local'))
+      }] : []
+    })
+    // Paper customers' placeholder addresses are never mailed (unchanged); counted on their own,
+    // since they are expected every month and would hide a real drop inside skipped_no_email.
+    const isPaperAddress = (r: { email: string }) => r.email.endsWith('@paper.pulllist.local')
+    const skippedPaper = withEmail.filter(isPaperAddress).length
+    const recipients = withEmail.filter((r: { email: string }) => !isPaperAddress(r))
 
     console.log('Sending catalog notification to', recipients.length, 'customers for', catalog_month,
-      '(', skippedCatalogOff, 'skipped: catalog email switched off )')
+      '(', skippedCatalogOff, 'skipped: catalog email switched off,', noEmail.length, 'skipped: no email address,',
+      skippedPaper, 'skipped: paper )')
 
     // Read each picks-eligible customer's picks ahead of the send loop, a few at a time, so the
     // sends are not held up one read at a time. This shop's postal address is already guaranteed
@@ -536,8 +565,12 @@ Deno.serve(async (req) => {
       await new Promise(resolve => setTimeout(resolve, 100))
     }
 
-    console.log('Notification complete. Sent:', sent, 'Failed:', failed, 'With picks:', withPicks, 'Skipped (catalog email off):', skippedCatalogOff)
-    return Response.json({ success: true, sent, failed, with_picks: withPicks, skipped_catalog_off: skippedCatalogOff }, { headers: corsHeaders })
+    console.log('Notification complete. Sent:', sent, 'Failed:', failed, 'With picks:', withPicks, 'Skipped (catalog email off):', skippedCatalogOff,
+      'Skipped (no email address):', noEmail.length, 'Skipped (paper):', skippedPaper)
+    return Response.json({
+      success: true, sent, failed, with_picks: withPicks, skipped_catalog_off: skippedCatalogOff,
+      skipped_no_email: noEmail.length, skipped_paper: skippedPaper,
+    }, { headers: corsHeaders })
 
   } catch (err) {
     console.error('Unexpected error:', String(err))
