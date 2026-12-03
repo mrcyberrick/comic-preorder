@@ -782,7 +782,11 @@ present. Downloaded for a hand post.
 
 **2026-12-03: Meta Business verification submitted, status "In review" (Rick).** The app's Publish step required
 "Business verification for Weekly Post"; Rick submitted it and the status reads "Your business verification application
-is being reviewed by Meta." Nothing to do until it reads Verified (Meta says minutes to about 2 weeks). **Correction to
+is being reviewed by Meta." **Submitted with the shop's own details throughout** (Rick: business name, address, web
+address rjbookstop.com, and the phone used for the code); only the app's policy links (App settings, Basic) point at
+`pulllist.app/privacy.html`, which does not mention Facebook or the Weekly Post app. If Meta raises the policy, the fix is
+a short paragraph there (PULLLIST publishes the shop's posts on its behalf; collects nothing about viewers), staging then
+production. Nothing to do until it reads Verified (Meta says minutes to about 2 weeks). **Correction to
 item (2) above:** "Post to Facebook" DID start, at 16:56:01Z (run `46929955917`, `workflow_run`), about a minute after I
 looked, i.e. about 17 minutes after the newsletter finished. It posted this week's picture to the real Page
 (`Posted: .../posts/1822809363187344`; DEC 2, 82 arrivals, token check green), so the cache record for week 2026-11-30 now
