@@ -1,6 +1,6 @@
 # Store contact details and store colors in Settings
 
-**STATUS:** IN PROGRESS — S1 DONE on both environments (staging 2026-11-10 `330af30`; production 2026-11-10, PR #185, merge `cd264bd`); production data fill NOT yet done; S2, S3, S4 NOT STARTED · staging=2026-11-10 (S1) · prod=2026-11-10 (S1) · PR=#185 · findings=— (no ID consumed; F181 next free). *(Read "NOT STARTED ... next is S0" until the S1 promotion.)*
+**STATUS:** IN PROGRESS — S1 DONE on both environments (staging 2026-11-10 `330af30`; production 2026-11-10, PR #185, merge `cd264bd`); production data fill NOT yet done; **S2 BUILT ON BRANCH `agent/t12-s2` 2026-12-03 (draft PR, stacked on the F184 PR), NOT deployed anywhere** (record under § 3 S2); S3, S4 NOT STARTED · staging=2026-11-10 (S1) · prod=2026-11-10 (S1) · PR=#185 (S1); S2 draft PR · findings=— (no ID consumed by S1 or S2). *(The S2 part read "S2, S3, S4 NOT STARTED" until 2026-12-03, and the findings part "F181 next free", stale since; CLAUDE.md holds the next free ID.)* *(Read "NOT STARTED ... next is S0" until the S1 promotion.)*
 
 Replaces the Settings rail's **Email Templates "Soon"** entry. Since F72 G-F (2026-11-07) every
 email already uses each shop's own name, so there is no template left to unblock. What is missing
@@ -286,6 +286,60 @@ back through the service role.
 - Deploy one function at a time, `verify_jwt` read live first and preserved (F93); download each
   deployed artifact and hash it against the committed source.
 - **Production order:** only after S1's data fill is read back on production.
+
+**S2 BUILT ON BRANCH `agent/t12-s2` 2026-12-03, draft PR, stacked on the F184 PR (`agent/f184`,
+`9877b99`), NOT deployed anywhere.** No SQL, no data change, no web page.
+
+- **Eight functions, not six.** `convert-paper-customer` and `notify-arrivals` were added after this
+  plan and carry the same literal, so they are in: approve-customer, convert-paper-customer,
+  invite-customer, notify-arrivals, notify-customers, reset-password, send-my-list (the seven copies of
+  the shared tenant-identity block, still byte-identical) and register-customer (its own lookup). No
+  `Rockaway`, `586-9182`, `40 W Main` or `07866` remains in any function, code or comment.
+- **Staging read before building (read-only, service role, 2026-12-03):** the S1 columns exist.
+  `raysandjudys` (pro): `postal_address` `40 W Main St. Rockaway, NJ 07866`, `contact_phone`
+  **`973-586-9182`**, `location` `Rockaway, NJ`. `demoshop` (free): `Springfield, IL` / `555-0100` /
+  no postal address. The other six tenants (`riverside-comics` and five `pw-*`): all three NULL.
+  **So until the phone is re-entered as `(973) 586-9182`, staging's emails would print
+  `973-586-9182`** (D3: shown as typed).
+- **Decisions made in the build (Rick to overrule):**
+  1. One helper in the shared block, `paidContactHtml(t, address = t.postalAddress)`: the non-empty
+     parts of `[address, contact_phone]`, escaped, joined with `' &middot; '`. It also escapes both
+     quotes (contact text only; the shop name keeps the old escaping so Ray & Judy's apostrophe stays
+     byte-identical). `fetchTenantIdentity()` returns `contactPhone` and `postalAddress` (trimmed,
+     `''` when NULL); `PAID_CONTACT_HTML` is gone.
+  2. **Empty fields:** a paid shop with neither field gets **no contact paragraph at all** (the same
+     as a free shop), never an empty line or a stray `&middot;`. A paid shop with **no phone** gets
+     the lead-in "Questions? Stop by the shop." (the wording the free catalog email already uses)
+     instead of "Stop by or give us a call."; with a phone the lead-in is unchanged.
+  3. `register-customer`: the "Questions? Call us at …" bullet only with a phone; its contact
+     paragraph is built by the same rule and left out when both are empty.
+  4. `notify-customers` (the catalog email): address = `postal_address`, else `location`, else 422,
+     both tiers. **A paid shop with only `location`** prints "name · town · phone" (lead-in "Stop
+     by the shop." without a phone). A free shop that enters a street address now shows it instead
+     of the town (as this plan says). The 422 message now names both columns (nothing matches on it).
+  5. `notify-arrivals`: **picks only when the email can print a postal address, `postal_address`
+     else `location`, on both tiers** (before: paid always, free only with a town). The paid footer
+     is `[postal_address, phone]`; the town takes the address slot only when the email carries
+     picks and no street address is on file. A paid shop with neither now gets this email without
+     picks. The `freeLocation` option is renamed `picksAddress`.
+- **Verified (local, no network):** `node --test "test/*.test.mjs"` **51/51** (29 new in
+  `test/store-contact-mail.test.mjs`, sharing `test/mail-function-harness.mjs`; the F184 and shelf
+  suites unchanged). Every one of the eight runs from its real source down its whole request path to
+  the Resend call, behind a fake Deno, Supabase, Turnstile and Resend. Gate V3's items are all
+  asserted, Ray & Judy's eight footers as literal strings. **Regression anchor (scratch, not
+  committed):** the pre-change sources (`agent/f184`) and the new ones in the same fake worlds, 4 shop
+  shapes (Ray & Judy's filled; free with town and phone; free with nothing; free with an apostrophe
+  and `&`) × with and without `EMAIL_PREFS_SECRET` × 8 functions = 64 runs: **every email payload
+  (from, to, subject, html, headers) byte-identical**; the only difference anywhere is the
+  `notify-customers` 422 message text (2 runs). **Negative controls, 10, each red:** the helper
+  dropping the phone, falling back to the old literal, not escaping; `fetchTenantIdentity` not
+  selecting the columns; one block copy drifting; `notify-customers` losing the town fallback;
+  `notify-arrivals` back to "paid always gets picks"; the call line without a phone check; a paid
+  paragraph kept when empty; and all eight functions swapped for the pre-change sources.
+- **Not verified:** a Deno type check (no Deno here; Node only strips the types); any deploy, real
+  send or real mail client; the F184 PR it stacks on is not merged. **Production `rjbookstop` has no
+  contact data yet** (S1's fill is not done), so deploying S2 there first would DROP the contact
+  paragraph from Ray & Judy's emails (it would not print wrong text). Keep the production order above.
 
 ### S3 — Web pages and prints read the fields (staging, then production)
 
