@@ -14,6 +14,8 @@ parts (§ 8).
 
 ## 0. Why this, and why now
 
+- **The next Phase 6 decision waits on this work** (Rick, 2026-12-03: it was dependent on shipping the
+  self-service items). When S5 is done, put D1 (`docs/pre-phase-6-gate-closure.md` § 3) to Rick.
 - **Shape D stands.** Rick kept "small features for one store" on 2026-08-29, 2026-10-07 and 2026-11-05
   (`docs/pre-phase-6-consolidation-wave-2.md` § 0 Q3; `docs/pre-phase-6-gate-closure.md` § 3 D1). This is a Shape D
   feature: it serves Ray & Judy's. It does **not** open Phase 6. It is the first slice of Phase 6 gate **G5** (F131),
