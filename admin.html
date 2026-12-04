@@ -6866,7 +6866,7 @@ There is no undo in the app.`);
 
         // Variant label — inline grey suffix on the title line so it never forces
         // a second line; trimmed by the cell ellipsis if the row runs long.
-        const variantNote = (c.variant_type && c.variant_type !== 'Standard' && c.variant_type !== 'Primary Title')
+        const variantNote = !isStandardCoverType(c.variant_type)
           ? ` <span class="variant">&middot; ${escapeHtml(c.variant_type)}</span>` : '';
 
         return `
@@ -7365,7 +7365,7 @@ There is no undo in the app.`);
         .map(cust => escapeHtml(cust.name) + (cust.qty > 1 ? ` (x${cust.qty})` : ''))
         .join(', ');
 
-      const variantNote = (c.variant_type && c.variant_type !== 'Standard' && c.variant_type !== 'Primary Title')
+      const variantNote = !isStandardCoverType(c.variant_type)
         ? `<span class="variant">${escapeHtml(c.variant_type)}</span>` : '';
 
       return `
