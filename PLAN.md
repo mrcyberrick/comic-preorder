@@ -1,6 +1,6 @@
 # Agent batch plan, 2026-12-03
 
-**STATUS:** COMPLETE (all items built; eight draft PRs #195-#202, none merged; P9 applied to the local suite) | staging=— | prod=— | findings=F184, F170, F130, F178, F161, F90 (no new ID consumed)
+**STATUS:** COMPLETE (all items built; eight draft PRs #195-#202, none merged; P9 applied to the local suite) | staging=— | prod=— | findings=F184, F170, F130, F178, F161, F90 (no new ID consumed by the batch); F186 filed 2026-12-04 from the P22 proposal
 
 *(This line read "IN PROGRESS" until the batch finished, 2026-12-03 evening.)*
 
@@ -86,8 +86,8 @@ P25 (`style.css`) runs before P10 and P16; P10 and P16 both touch `mylist.html` 
 | Item | Model | Result | PR |
 |---|---|---|---|
 | F184 | Opus | Per-id reads (8 at a time), `skipped_no_email` and `skipped_paper` counted and returned; 6 tests; pre-change source drops the 3 oldest customers in the 1,005-user test; payloads byte-identical under 1,000 users | #195 |
-| P9 (F170 + F130) | Sonnet | `withProvisionedUser()` + `makeUser` fixtures; specs 10/11 16 passed, 0 users left; probes show the old code leaking in both windows and the new code not; F130's filed mechanism corrected; cleanup script dry-run: 827 (979 with `pw-pending`) | none (local-only suite) |
-| P25 (F178) | Sonnet | CSS only, 641-810 px (measured band reached 808, not 760); 30/30 boxes outside the band identical to staging | #199 |
+| P9 (F170 + F130) | Sonnet | `withProvisionedUser()` + `makeUser` fixtures; specs 10/11 16 passed, 0 users left; probes show the old code leaking in both windows and the new code not; F130's filed mechanism corrected; cleanup script dry-run: 827 (979 with `pw-pending`), **run 2026-12-04: 827 deleted, re-read 0 left** | none (local-only suite) |
+| P25 (F178) | Sonnet; band lowered by the lead 2026-12-04 | CSS only, 641-810 px (measured band reached 808, not 760); 30/30 boxes outside the band identical to staging. **Lowered:** the tight row is for everyone at 641-720 px and admins only at 721-810 px, so customers keep "Welcome," above 720 | #199 |
 | P10 (F161) | Sonnet | Footer not painted while the initial placeholder is up; desktop CLS 0.256 to 0.027 (1 row), 0.208 to 0.027 (2 rows); text and order identical in 44 combinations | #201 |
 | P18 | Haiku | Two STATUS lines corrected | #196 |
 | PRIV | Haiku | One date | #197 |
@@ -107,5 +107,13 @@ P25 (`style.css`) runs before P10 and P16; P10 and P16 both touch `mylist.html` 
 2. **#195 F184:** merge. Deploy `notify-customers` to staging (read its live `verify_jwt` by behaviour first, deploy `--no-verify-jwt`, hash the downloaded artifact). `/promote-prod`, then deploy to production the same way. Later, after the Friday soak: make `import.js` Step 7 print `skipped_no_email`.
 3. **#198 store contact S2 (after #195):** merge. Staging data: re-enter Ray & Judy's phone as `(973) 586-9182` in Settings ▸ Store contact (staging holds `973-586-9182`; the street address is already there). Deploy the eight functions to staging one at a time (`approve-customer`, `convert-paper-customer`, `invite-customer`, `notify-arrivals`, `notify-customers`, `register-customer`, `reset-password`, `send-my-list`), reading each live `verify_jwt` first and preserving it; one real inbox check. **Production: fill Store contact on production and read it back BEFORE deploying**, then `/promote-prod` and the same eight deploys.
 4. **#199 F178, #201 F161, #202 refactor:** merge one at a time; after each merge, the full Playwright suite on the deployed staging bytes; look at the nav at about 700 px and My List with a 1-row list; `/promote-prod` (#201 and #202 are on the reserve path, so a write-smoke after; #202 touches `app.js`, so assert its merge result).
-5. **#200 F90:** answer D1-D9 in the doc; a later build session follows its § 7.
-6. **P9:** nothing to ship. Decide whether to run `node p9-orphan-cleanup.mjs --apply` (see questions).
+5. **#200 F90:** answer D1-D9 in the doc; a later build session follows its § 7. Decide **F186**'s fix with it (the purge covers one shop; its option A3 is a monthly job for every shop).
+6. **P9:** nothing to ship. ~~Decide whether to run `node p9-orphan-cleanup.mjs --apply` (see questions).~~ Done 2026-12-04, see below.
+
+## Follow-up, 2026-12-04 (Rick's answers: "1) Yes run script, 2) Yes file F186, 3) As built okay, 4) Lower it")
+
+1. **Cleanup run** (`node p9-orphan-cleanup.mjs --apply --yes`, default mode): 827 test users deleted with 27 profiles and 1 preorder; their 214 `usage_events` rows kept with no user. Re-read: 0 users, 0 profiles, 0 preorders left of the 827. Staging: 1,006 to 179 auth users. 153 `pw-pending-*` users kept on purpose (F64 item 5).
+2. **F186 filed** on `staging` (`4b11507`): the 90-day `usage_events` purge covers only the shop in the scripts `.env`, while `privacy.html` says activity records are deleted after 90 days. Low today; must be fixed before a second shop takes real customers. Read from the code, nothing measured on production.
+3. **#198:** the notify-arrivals picks rule is accepted as built; recorded as a PR comment.
+4. **#199 lowered** (`f32b1c3`, record `8822cb0`): verified from local files with a full pixel scan, then on the branch preview; customers identical to staging from 721 px, admins from 811 px, no overflow anywhere 641-1100.
+5. **Worktrees:** the nine `comic-preorder-wt-*` folders are gone (Rick). `git worktree prune` could not delete their records under `.git/worktrees/` (Permission denied, also for other sessions' old entries); they are harmless, and `git worktree list` no longer shows them.
