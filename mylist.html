@@ -79,6 +79,17 @@
     /* "No longer coming" sits BELOW the main list (F163, Rick Q3 2026-10-04), so it needs the gap that its old
        position above the list got from the section before it. */
     #unavailable-section { margin-top: 24px; }
+
+    /* F161: the footer waits while the INITIAL loading placeholder is up. That placeholder holds a viewport of
+       space (F141), so the footer starts about a screen below the fold; a 1 to 3 row list collapses it and the
+       footer lands inside the viewport in the same frame, a move of about 740 px. Chrome scores a move by its
+       distance times the area it disturbs, and with the list's own nudge from Upcoming Arrivals that read 0.2 to
+       0.55 on desktop. A footer that is not painted yet is not scored as moving (measured: 0.256 to 0.027 for one
+       row). Only the initial placeholder carries .list-loading: the empty-state block keeps .loading-reserve for
+       F141 but not this class, so a real empty list never hides its footer. Nothing has to release it: the rule
+       stops matching when the real content replaces the placeholder, the same way the reservation itself goes.
+       A browser without :has() just keeps the old behaviour. */
+    body:has(#list-container > .list-loading) .site-footer { visibility: hidden; }
     /* When the main list is empty the section is seated INSIDE .empty-state (plan § 19), which centres its text. */
     .empty-state #unavailable-section { text-align: left; }
 
@@ -707,8 +718,9 @@
   <div id="list-container">
     <!-- .loading-reserve holds a viewport of space at first paint so the table
          landing here does not shove the page down (F141 follow-up). It vanishes
-         with the placeholder when real content is written. -->
-    <div class="empty-state loading-reserve">
+         with the placeholder when real content is written. .list-loading is for
+         the footer rule in the style block above (F161) and is on THIS placeholder only. -->
+    <div class="empty-state loading-reserve list-loading">
       <p style="color:var(--text-muted)">Loading your list…</p>
     </div>
   </div>
