@@ -3646,6 +3646,7 @@ Surfaced during the Phase 4 completion audit (2026-06-10).
 
 #### F90 — `usage_events` 90-day retention forecloses adoption-trend analytics; a monthly rollup snapshot is needed
 
+- **Proposal (2026-12-03, docs only, nothing run):** `docs/f90-usage-events-retention-proposal.md` recommends a monthly rollup of anonymous counts, written by `purge_old_usage_events` itself before it deletes (no import-script edit), plus a monthly customer-count snapshot, with nine decisions for Rick. This entry's status is unchanged until he answers.
 - **Status:** filed 2026-07-19; **open — deferred to a future schema + import-script session** (candidate to bundle with F89's instrumentation). Related: §6.6 (`purge_old_usage_events`), F89, `docs/analytics-cycle-alignment.md` (client-only session; explicitly excludes this).
 - **Severity:** Low — the data loss is by design (retention policy), but it caps every trend question at the ~2–3 catalog cycles that fit in 90 days.
 - **Symptom:** `analytics.html` can never answer "is adoption growing quarter over quarter." `purge_old_usage_events(90)` runs at every import and erases the history the question needs; deltas can only ever compare against the immediately-prior cycle. No new-signups / MAU / paper-count / conversion trend beyond ~90 days is derivable from live data.
