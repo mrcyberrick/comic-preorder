@@ -493,7 +493,7 @@ function confirmDialog(message, okLabel = 'Unsubscribe') {
   // Variant-only reservations never qualify (variant collectors often don't
   // want the standard cover auto-reserved).
   function isStandardCover(c) {
-    return !c.variant_type || c.variant_type === 'Standard' || c.variant_type === 'Primary Title';
+    return isStandardCoverType(c.variant_type);
   }
 
   // When a series has both a comic issue and a TPB (both are standard covers),
