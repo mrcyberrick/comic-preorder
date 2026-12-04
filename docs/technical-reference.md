@@ -1389,9 +1389,10 @@ Hard-deletes rows from `usage_events` where `tenant_id = p_tenant_id`
 and `created_at < now() - make_interval(days => p_retention_days)`.
 Returns the count of deleted rows.
 
-**Caller:** `import-staging.js` Step 8, invoked at the end of every
+**Caller:** `import-staging.js` and `import.js` Step 8, invoked at the end of every
 import run with `TENANT_ID` and `90`. Failure is logged but non-fatal —
-the import completes regardless.
+the import completes regardless. **Only the shop named in the scripts
+`.env` is ever purged; every other shop's events stay (§ 13 F186).**
 
 **Grants:** EXECUTE granted only to `service_role`; REVOKE ALL FROM
 PUBLIC plus explicit REVOKE from `anon` and `authenticated` (Supabase
@@ -7164,7 +7165,19 @@ reasoning — only the disposition changed, not the diagnosis.
 - **Found** 2026-11-18, from Rick's follow-up of the Top Picks S5 emails; filed at Rick's request ("file this"). No code change made.
 - **Related:** Top Picks S2/S5 (`docs/top-picks-emails-and-notification-settings.md` § 3.2 and § 6), the new-month import (`docs/import-sop.md`).
 
-Next free finding ID: **F186**.
+#### F186 — The 90-day `usage_events` purge runs for one shop only, so every other shop's events are never purged
+
+- **Filed 2026-12-04. OPEN (filed, not fixed).** **Severity: Low today.** Nothing is lost or shown wrongly; another shop's activity log simply grows without limit, and the platform's stated 90-day retention is not true for it.
+- **What the code does** (read 2026-12-04, scripts repo `main` `1e7a5aa`): `import.js` Step 8 (lines 2392-2396) calls `purge_old_usage_events` with `p_tenant_id: TENANT_ID`, and `TENANT_ID` is the one shop named in the scripts `.env` (`IMPORT_TENANT_ID_PROD`, line 100). `import-staging.js` does the same with `IMPORT_TENANT_ID` (lines 99 and 2387-2391). The function (§ 6.5, `docs/sql/purge_old_usage_events.sql`) deletes only `WHERE tenant_id = p_tenant_id`. The import runs for the founding shop, so only the founding shop's events are ever purged.
+- **No other path purges them.** The Edge Functions that touch `usage_events` only insert; the only scheduled job is the Tuesday `notify-arrivals` cron; `usage_events` has no DELETE policy, so nothing in the app can remove a row.
+- **Who it affects.** Production: `comicstore` (it holds at least the events its F72 test account left, § 13 F179). Staging: `demoshop`, `riverside-comics` and any test shop. **`privacy.html` line 35 tells every customer their activity records "are deleted after 90 days"**, which is untrue for any shop but the founding one. Low today because `comicstore` is a demo shop with no real customers; **it must be fixed before a second shop takes real customers**, since from then the privacy statement would be wrong for them.
+- **Not measured.** Read from the code only; no production rows were counted, and no event older than 90 days was looked for on another shop.
+- **Fix direction (nothing decided).** Either the import purges every tenant (a loop, or a variant of the function with no tenant argument, service role only), or a monthly `pg_cron` job purges all tenants independently of any import. The second is what the F90 retention proposal calls A3 (PR #200, `docs/f90-usage-events-retention-proposal.md`, the § 3 table and line 319, "A second shop is not covered until A3"); the two should be decided together. The import scripts are not to change before the weekly shipment soak ends.
+- **Found** 2026-12-03 while writing the F90 retention proposal (P22), where it is recorded as "observed, not filed"; filed at Rick's request ("Yes file F186").
+- **Also corrected:** § 6.5 named only `import-staging.js` as the caller; `import.js` calls it the same way.
+- **Related:** **F90** (90-day retention erases adoption history), **F179**, **F131** (one operator runs every import).
+
+Next free finding ID: **F187**.
 
 ---
 
