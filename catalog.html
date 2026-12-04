@@ -618,10 +618,11 @@
   }
   syncPicksCollapse();                         // pinned filters were restored just above
 
-  // Helper: standard cover test used for client-side variant filtering
+  // Helper: standard cover test used for client-side variant filtering.
+  // The rule itself lives in app.js (isStandardCoverType); this is the same
+  // test over a catalog row, and it used to carry its own inline copy.
   function isStandardCover(item) {
-    const vt = item.variant_type;
-    return !vt || vt === 'Standard' || vt === 'Primary Title';
+    return isStandardCoverType(item.variant_type);
   }
 
   // The admin's saved catalog-visibility config, loaded once below.
@@ -1788,7 +1789,7 @@
 
     // ── Subscribe button ───────────────────────────────────
     const subscribeBtn = document.getElementById('modal-subscribe');
-    const isStandardCoverItem = !comic.variant_type || comic.variant_type === 'Standard' || comic.variant_type === 'Primary Title';
+    const isStandardCoverItem = isStandardCoverType(comic.variant_type);
     if (comic.series_name && !AdminContext.isActive() && isStandardCoverItem && !isBlocked) {
       const subKey = `${comic.series_name}||${comic.distributor}`;
       const isSubscribed = mySubscriptions.has(subKey);

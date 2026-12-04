@@ -2952,10 +2952,23 @@ function escapeHtml(str) {
 // catalog.html:470 and :1342, admin.html:5408 and :5815,
 // subscriptions.html:472 and :849. settings.html needs the same test, and
 // docs/admin-settings-catalog-visibility.md § 1.4 forbids adding an eighth,
-// so this is the one definition new code calls. The seven existing copies are
-// deliberately NOT migrated here: they sit on customer-facing reserve paths,
-// and rewriting them is a refactor with its own regression surface rather than
-// part of this feature. Migrating them is the follow-on.
+// so this is the one definition new code calls.
+// (Superseded text, kept visible: "The seven existing copies are deliberately
+// NOT migrated here: they sit on customer-facing reserve paths, and rewriting
+// them is a refactor with its own regression surface rather than part of this
+// feature. Migrating them is the follow-on." Done 2026-12-03, branch
+// agent/p16: the five JavaScript copies that equal this helper on every input
+// now call it (catalog.html isStandardCover and the subscribe-button gate,
+// subscriptions.html isStandardCover, admin.html's two variantNote tests).
+// The rest of the seven are not JavaScript tests at all: they are PostgREST
+// .or() filter strings that run in the database and cannot call this function
+// (Catalog.fetch's hideVariants branch here, catalog.html's id pass,
+// subscriptions.html's series search, mylist.html's first-issues query). They
+// spell the same rule as
+// 'variant_type.is.null,variant_type.eq.Standard,variant_type.eq.Primary Title'
+// and must be changed together with this helper if the rule ever changes.
+// (One difference to know about: an empty-string variant_type is standard
+// here but matches none of those three filter clauses; staging holds none.))
 //
 // NULL, 'Standard' (Lunar) and 'Primary Title' (PRH) are standard covers;
 // everything else is a variant.
