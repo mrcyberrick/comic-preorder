@@ -1,6 +1,6 @@
 # Self-service weekly shipment upload (F131, first slice)
 
-**STATUS:** IN PROGRESS · **S1 DONE ON STAGING 2026-12-01** (`import-shipment`, preview only; V1-V4 green; this repo `f0282b1`, scripts `main` `1e7a5aa`) · **S2 BUILT, VERIFIED ON STAGING AND PROMOTED TO PRODUCTION 2026-12-01** (the read-only dialog, `arrivals.html` `0a32268`; V9 green; PR #194 merge `4950c13`; the `import-shipment` function deployed to production the same day); **V10 soak RUNNING: Fridays 2026-12-04 and 2026-12-11**; S3-S5 not started · staging=2026-12-01 (S1, S2) · prod=2026-12-01 (S1 function, S2 dialog; preview only) · plan written 2026-12-01 · D1-D8 answered 2026-12-01 (§ 4, all at the recommended defaults) · no SQL applied · findings=F131 (advances; stays open)
+**STATUS:** IN PROGRESS · **S1 DONE ON STAGING 2026-12-01** (`import-shipment`, preview only; V1-V4 green; this repo `f0282b1`, scripts `main` `1e7a5aa`) · **S2 BUILT, VERIFIED ON STAGING AND PROMOTED TO PRODUCTION 2026-12-01** (the read-only dialog, `arrivals.html` `0a32268`; V9 green; PR #194 merge `4950c13`; the `import-shipment` function deployed to production the same day); **V10 soak RUNNING: Friday 1 (2026-12-04) PRH matched, Lunar NOT compared (the dialog was given last week's Lunar file; § 10 "V10 Friday 1"); Friday 2 is 2026-12-11**; S3-S5 not started · staging=2026-12-01 (S1, S2) · prod=2026-12-01 (S1 function, S2 dialog; preview only) · plan written 2026-12-01 · D1-D8 answered 2026-12-01 (§ 4, all at the recommended defaults) · no SQL applied · findings=F131 (advances; stays open)
 
 Owner finding: `docs/technical-reference.md` § 13 **F131** (catalog import is a single-operator dependency). This plan is
 the **first slice** named there on 2026-10-14 (`docs/weekly-newsletter-architecture.md` § 4 D9): a store admin loads the
@@ -344,7 +344,7 @@ A session is done only when every box in its list is ticked (CLAUDE.md § Defini
 - [x] V9 green (screenshots at 1350 and 390 px inspected; F166 layout-shift harness unchanged; full suite green on the deployed bytes, read from its own summary line).
 - [x] Promoted by Rick's `/promote-prod`; the function deployed to production from a worktree of `origin/main`, `verify_jwt` read before and after, artifact hash equal. *(2026-12-01: PR #194; the function did not exist on production before, so "before" was a 404; after, OFF by behaviour; hash `07e55d5019712cc0` equal. § 10.)*
 - [x] Soak reminders set with `/schedule-gate` for the two Fridays. *(2026-12-01, § 10.)*
-- [ ] V10 green (Rick's two comparisons recorded in § 10).
+- [ ] V10 green (Rick's two comparisons recorded in § 10). *(Friday 1, 2026-12-04: PRH matched, Lunar not compared.)*
 
 **S3**
 - [ ] The SQL file under `docs/sql/` with a STATUS line and a VERDICT query; applied on staging by Rick; grants read service_role only.
@@ -621,6 +621,10 @@ when this was written**, so what the real run wrote is not recorded here.
 the real run: `weekly_shipment` rows for PRH and on-sale 2026-12-02 should rise by 20 rows and 75 copies (count them before
 and after). The file was renamed (`Shipment-detail-PRH.csv`), so the delivery number was the identity check.
 
+**Real run confirmed 2026-12-06, read from production (GET only, service role):** PRH rows on 2026-12-02 created at
+2026-12-02 15:10Z are **20 rows, 75 copies, all matched**, exactly the preview. (The other 16 PRH rows on that date were
+loaded 2026-11-28 16:56Z, 2 of them unmatched.) So the 75 copies the CLI could not confirm are now confirmed.
+
 **What the preview did not show, and the dry run did: seven in-store-date changes.** The real run also re-upserts the
 catalog (plan D4), and the dry run listed two reserved titles (KING SPAWN #64 CVR A, 2027-02-24 to 2027-03-03; SPAWN #384
 CVR A, 2027-02-17 to 2027-03-17) and five unreserved titles, all moving later from February to March 2027. Read from the
@@ -644,3 +648,49 @@ product call for Rick before S4.
 Other dry-run lines read as expected: 76 subscriptions, 31 already reserved, 0 to insert; 3 withdrawn titles, none
 reappearing; 4 reservations to auto-fulfil, all with an arrival record. "9 incoming items already exist under a different
 catalog_month" has no baseline here, so it is recorded, not judged.
+
+### V10 Friday 1 (2026-12-04): PRH matches; Lunar not compared, because the dialog read last week's file
+
+Rick previewed the week's files in the production dialog (screenshot), then ran Run B (`node .\import.js` with the 2026-12
+catalog files and both shipment files) and pasted the console. A first CLI attempt failed at "Reading catalog files"
+(below); the second completed. Checked against production afterwards, read-only (GET, service role, 2026-12-06).
+
+| What | Preview (dialog) | CLI (`import.js`) | Production |
+|---|---|---|---|
+| PRH delivery | 0076309976, 36 lines | 0076309976, 36 rows, 36/36 matched | 2026-12-09: 36 rows, 148 copies, 0 unmatched, loaded 12-04 17:45Z |
+| PRH on-sale | Wed, Dec 9 among the dates | 2026-12-09 | 2026-12-09 |
+| PRH copies | 148 (the 246 total less the 98 Lunar copies below) | not printed | 148 (the file's own header also says 148 units) |
+| Lunar file | **shipment 918142**, 46 lines, 2 free promos | **shipment 921201**, 71 rows, 1 promo filtered | 2026-12-09: 71 rows, 157 copies, 0 unmatched, loaded 12-04 17:45Z |
+| Already loaded | 46 already loaded, unchanged | n/a | 918142's dates hold exactly 46 Lunar rows (3 on Dec 1, 43 on Dec 2), 98 copies, loaded 2026-11-28 16:56Z |
+
+**Result.** **PRH: they agree on every fact both report** (delivery, rows, matches, date; copies agree with production).
+**Lunar: not compared.** The dialog was given the previous week's Lunar invoice (918142, already loaded by the 11-28 run);
+the CLI loaded this week's (921201). The `Shipment-detail-LUNAR.csv` in the catalogs folder was written 12-04 12:43:15 EST,
+so the new file most likely replaced the old one after the preview. **The preview of the old file was itself correct:**
+production holds exactly 46 Lunar rows and 98 copies on its two dates, all from the 11-28 load, so "46 already loaded,
+unchanged", the 246 copies and the "email was due Tuesday, Dec 1" warning were all true. That is the § 3.4 promise
+("re-uploading a loaded file is safe and says so") working on real data.
+
+**Friday 1 counts for PRH only.** A like-for-like Lunar check is still possible without waiting a week: preview the two
+files now in the catalogs folder (already loaded). If the function parses as the CLI does, the dialog should read: Lunar
+shipment 921201, 71 lines, 1 free promo; PRH 0076309976, 36 lines; **107 books (36 PRH, 71 Lunar), 305 copies, on sale
+Wed, Dec 9; 107 already loaded, unchanged**; no quantity changes, no Lunar rows replaced, nothing unmatched. Any new row,
+quantity change or replaced row would be a parity difference.
+
+**A question for S3 (nothing decided):** the headline counted the 46 no-op Lunar rows into "82 books will be loaded", and
+only the second line said they were already loaded. When every line of a file is already loaded, the dialog could say so
+on that file's row ("all 46 lines already loaded; is this last week's file?"). Rick's call.
+
+**The first CLI attempt.** It stopped at "Reading catalog files" with `Invalid Record Length: columns length is 1, got 12
+on line 5`, before any write. Neither catalog file has that shape now (59 and 62 fields on line 1); the Lunar shipment
+file does (one field on line 1, a 12-field header on line 5). So a Lunar shipment file was most likely in a catalog file's
+place at that moment. Inference, not checked; the guard failed closed.
+
+**Seen in the same paste, not part of V10:**
+- **The new-catalog email was sent again (22 sent, 0 failed).** Run B step 2 in `docs/import-sop.md` says to answer `n`.
+  This is the second Friday in a row (2026-11-28 also sent 22). Rick's call whether a weekly catalog email is intended
+  (it now carries Top Picks); if not, it is an operator step, not a code defect.
+- IRON MAN #12 COVER D TAURIN CLARKE HELMET VARIANT (PRH `75960621491401241`, on sale 12-02, 1 customer) has no shipment
+  record; 125 were due to auto-fulfil and 124 were, so F155's 14-day hold kept it open and it stays on Order Follow-Up.
+- The stale Step 4b line ("until check-dates.js gains the candidate report (S2)") printed again; the scripts are frozen
+  for the soak.
