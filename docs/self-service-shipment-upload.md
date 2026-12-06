@@ -692,9 +692,9 @@ file does (one field on line 1, a 12-field header on line 5). So a Lunar shipmen
 place at that moment. Inference, not checked; the guard failed closed.
 
 **Seen in the same paste, not part of V10:**
-- **The new-catalog email was sent again (22 sent, 0 failed).** Run B step 2 in `docs/import-sop.md` says to answer `n`.
-  This is the second Friday in a row (2026-11-28 also sent 22). Rick's call whether a weekly catalog email is intended
-  (it now carries Top Picks); if not, it is an operator step, not a code defect.
+- The new-catalog email was sent (22 sent, 0 failed). **Intended (Rick, 2026-12-06):** the weekly email reminds
+  customers to review My List and the order deadline; a new month is loaded about a week early with `n` and announced
+  on the next weekly run. The SOP said `n` on shipment runs, which never matched practice; corrected the same day.
 - IRON MAN #12 COVER D TAURIN CLARKE HELMET VARIANT (PRH `75960621491401241`, on sale 12-02, 1 customer) has no shipment
   record; 125 were due to auto-fulfil and 124 were, so F155's 14-day hold kept it open and it stays on Order Follow-Up.
 - The stale Step 4b line ("until check-dates.js gains the candidate report (S2)") printed again; the scripts are frozen
