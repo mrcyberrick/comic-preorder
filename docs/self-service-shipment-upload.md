@@ -1,6 +1,6 @@
 # Self-service weekly shipment upload (F131, first slice)
 
-**STATUS:** IN PROGRESS · **S1 DONE ON STAGING 2026-12-01** (`import-shipment`, preview only; V1-V4 green; this repo `f0282b1`, scripts `main` `1e7a5aa`) · **S2 BUILT, VERIFIED ON STAGING AND PROMOTED TO PRODUCTION 2026-12-01** (the read-only dialog, `arrivals.html` `0a32268`; V9 green; PR #194 merge `4950c13`; the `import-shipment` function deployed to production the same day); **V10 soak RUNNING: Friday 1 (2026-12-04) PRH matched, Lunar NOT compared (the dialog was given last week's Lunar file; § 10 "V10 Friday 1"); Friday 2 is 2026-12-11**; S3-S5 not started · staging=2026-12-01 (S1, S2) · prod=2026-12-01 (S1 function, S2 dialog; preview only) · plan written 2026-12-01 · D1-D8 answered 2026-12-01 (§ 4, all at the recommended defaults) · no SQL applied · findings=F131 (advances; stays open)
+**STATUS:** IN PROGRESS · **S1 DONE ON STAGING 2026-12-01** (`import-shipment`, preview only; V1-V4 green; this repo `f0282b1`, scripts `main` `1e7a5aa`) · **S2 BUILT, VERIFIED ON STAGING AND PROMOTED TO PRODUCTION 2026-12-01** (the read-only dialog, `arrivals.html` `0a32268`; V9 green; PR #194 merge `4950c13`; the `import-shipment` function deployed to production the same day); **V10 soak RUNNING: Friday 1 (2026-12-04) GREEN** (PRH matched on the day; Lunar matched on a re-preview of the loaded files, 2026-12-06, "all 107 already loaded, unchanged"; § 10 "V10 Friday 1"); **Friday 2 is 2026-12-11**; S3-S5 not started · staging=2026-12-01 (S1, S2) · prod=2026-12-01 (S1 function, S2 dialog; preview only) · plan written 2026-12-01 · D1-D8 answered 2026-12-01 (§ 4, all at the recommended defaults) · no SQL applied · findings=F131 (advances; stays open)
 
 Owner finding: `docs/technical-reference.md` § 13 **F131** (catalog import is a single-operator dependency). This plan is
 the **first slice** named there on 2026-10-14 (`docs/weekly-newsletter-architecture.md` § 4 D9): a store admin loads the
@@ -344,7 +344,7 @@ A session is done only when every box in its list is ticked (CLAUDE.md § Defini
 - [x] V9 green (screenshots at 1350 and 390 px inspected; F166 layout-shift harness unchanged; full suite green on the deployed bytes, read from its own summary line).
 - [x] Promoted by Rick's `/promote-prod`; the function deployed to production from a worktree of `origin/main`, `verify_jwt` read before and after, artifact hash equal. *(2026-12-01: PR #194; the function did not exist on production before, so "before" was a 404; after, OFF by behaviour; hash `07e55d5019712cc0` equal. § 10.)*
 - [x] Soak reminders set with `/schedule-gate` for the two Fridays. *(2026-12-01, § 10.)*
-- [ ] V10 green (Rick's two comparisons recorded in § 10). *(Friday 1, 2026-12-04: PRH matched, Lunar not compared.)*
+- [ ] V10 green (Rick's two comparisons recorded in § 10). *(Friday 1, 2026-12-04: green; Lunar via a re-preview on 2026-12-06. Friday 2 open.)*
 
 **S3**
 - [ ] The SQL file under `docs/sql/` with a STATUS line and a VERDICT query; applied on staging by Rick; grants read service_role only.
@@ -676,6 +676,11 @@ files now in the catalogs folder (already loaded). If the function parses as the
 shipment 921201, 71 lines, 1 free promo; PRH 0076309976, 36 lines; **107 books (36 PRH, 71 Lunar), 305 copies, on sale
 Wed, Dec 9; 107 already loaded, unchanged**; no quantity changes, no Lunar rows replaced, nothing unmatched. Any new row,
 quantity change or replaced row would be a parity difference.
+
+**Re-preview done (Rick, 2026-12-06): "all 107 already loaded, unchanged."** So the dialog read this week's two files
+into the same 107 rows, with the same quantities, that the CLI wrote. That is his report; his words do not restate the
+per-file lines, the promo count or the 305 copies. **Friday 1 is complete for both distributors.** It is a stronger check
+than count matching, because "unchanged" compares each row's key and quantity with what the CLI actually stored.
 
 **A question for S3 (nothing decided):** the headline counted the 46 no-op Lunar rows into "82 books will be loaded", and
 only the second line said they were already loaded. When every line of a file is already loaded, the dialog could say so
