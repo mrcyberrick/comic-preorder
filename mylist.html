@@ -630,7 +630,7 @@
   <!-- Pickup notice — always visible, hidden in admin impersonation context -->
   <div class="pickup-notice" id="pickup-notice">
     <span class="pickup-notice-icon">ℹ</span>
-    <span>Items on your pull list are ordered specifically for you. Please stop in to <strong>pick up and pay</strong> for your items when they arrive.<span data-paid-only> Questions? Call us at <a href="tel:9735869182">973-586-9182</a>.</span></span>
+    <span>Items on your pull list are ordered specifically for you. Please stop in to <strong>pick up and pay</strong> for your items when they arrive.<span data-paid-only data-contact-requires="phone"> Questions? Call us at <a href="tel:9735869182" data-tenant-phone data-tenant-phone-link>973-586-9182</a>.</span></span>
   </div>
 
   <!-- Summary -->
@@ -768,7 +768,7 @@
 </div>
 
 <footer class="site-footer">
-  Service provided by <span data-tenant-name>Ray &amp; Judy's Book Stop</span><span data-paid-only> &middot; Rockaway, NJ</span>
+  Service provided by <span data-tenant-name>Ray &amp; Judy's Book Stop</span><span data-paid-only data-contact-requires="town"> &middot; <span data-tenant-town>Rockaway, NJ</span></span>
   <div class="site-footer-links"><span data-paid-only><a href="policy.html">Pull-List Policy</a> &middot; </span><a href="terms.html">Terms of Use</a> &middot; <a href="privacy.html">Privacy</a></div>
 </footer>
 
@@ -884,8 +884,11 @@ function confirmDialog(message, okLabel = 'Remove') {
   const isPending = !profile?.is_admin && profile?.status === 'pending';
   const isPaused  = !profile?.is_admin && profile?.status === 'suspended';
   const isBlocked = isPending || isPaused;
-  // Free tier shows no phone/address (F72) — only a paid tenant's own contact info.
-  const _isPaidTenant = Tier.isPaid(TenantContext.current());
+  // Free tier shows no phone (F72). A paid shop shows its OWN phone from
+  // Settings ▸ Store contact (store-contact S3); with none set, the call
+  // sentence drops. The shop's own name in both tiers, escaped.
+  const _shopPhone = StoreContact.phoneHtml(TenantContext.current());
+  const _shopName  = escapeHtml(TenantContext.current().display_name) || 'the shop';
   const BLOCKED_TITLE = isPaused
     ? 'Your account is paused — call the store to resume'
     : 'Available once your account is approved';
@@ -907,17 +910,13 @@ function confirmDialog(message, okLabel = 'Remove') {
           '</div>' +
           '<div style="font-size:0.82rem;color:var(--text-secondary);line-height:1.6">' +
             (isPaused
-              ? _isPaidTenant
-                ? 'You can still view and remove your reservations, but changing quantities is paused for now. ' +
-                  'Give us a call and we can get you going again — (973)&nbsp;586-9182.'
-                : 'You can still view and remove your reservations, but changing quantities is paused for now. ' +
-                  'Contact the shop to get going again.'
-              : !_isPaidTenant
-              ? 'You can view your reservations while we confirm your details. ' +
-                'Quantity changes will be available once ' + (TenantContext.current().display_name || 'the shop') + ' approves your account.'
+              ? 'You can still view and remove your reservations, but changing quantities is paused for now. ' +
+                (_shopPhone
+                  ? 'Give us a call and we can get you going again — ' + _shopPhone + '.'
+                  : 'Contact the shop to get going again.')
               : 'You can view your reservations while we confirm your details. ' +
-                'Quantity changes will be available once Ray&nbsp;&amp;&nbsp;Judy’s Book Stop approves your account. ' +
-                'Questions? Call us at (973)&nbsp;586-9182.') +
+                'Quantity changes will be available once ' + _shopName + ' approves your account.' +
+                (_shopPhone ? ' Questions? Call us at ' + _shopPhone + '.' : '')) +
           '</div>' +
         '</div>';
       header.insertAdjacentElement('afterend', banner);
@@ -1600,22 +1599,25 @@ function confirmDialog(message, okLabel = 'Remove') {
     // by JS — paid tenant is free tier's exact leak on paper. Built here via
     // textContent (never innerHTML), matching Branding.apply()'s own
     // [data-tenant-name] convention, so there is no HTML-escaping surface to
-    // maintain. Phone stays the hardcoded literal (contact_phone isn't in
-    // TenantContext yet — Q1/Q3's population work is still open); the name
-    // reads the tenant's own resolved display_name, which is already
-    // byte-identical to the literal for the one paid tenant that exists today.
+    // maintain. Since store-contact S3 the phone is the shop's own
+    // (Settings ▸ Store contact), no longer a hardcoded literal.
     const printTenant = TenantContext.current();
     const printIsPaid = Tier.isPaid(printTenant);
     const infoEl = document.getElementById('print-store-info');
     infoEl.textContent = '';
-    if (printIsPaid) {
+    // Store-contact S3: the shop's own name and phone (Settings ▸ Store
+    // contact); a blank one drops its line, never Ray & Judy's text.
+    if (printIsPaid && printTenant.display_name) {
       const nameDiv = document.createElement('div');
       nameDiv.style.cssText = 'font-weight:700;font-size:0.95rem;color:#111';
-      nameDiv.textContent = printTenant.display_name || "Ray & Judy's Book Stop";
+      nameDiv.textContent = printTenant.display_name;
       infoEl.appendChild(nameDiv);
+    }
+    const printPhone = StoreContact.phone(printTenant);
+    if (printPhone) {
       const phoneDiv = document.createElement('div');
       phoneDiv.style.cssText = 'margin-top:2px';
-      phoneDiv.textContent = '973-586-9182';
+      phoneDiv.textContent = printPhone;
       infoEl.appendChild(phoneDiv);
     }
     const linkDiv = document.createElement('div');
