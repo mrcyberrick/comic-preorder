@@ -657,7 +657,7 @@
       </div>
       <div class="ps-store">
         <div class="ps-store-name"><span data-tenant-name>Ray &amp; Judy's Book Stop</span></div>
-        <div data-paid-only>973-586-9182</div>
+        <div data-paid-only data-tenant-phone>973-586-9182</div>
         <!-- Spec toggle showPrintedDate (default false) — set display:block to show -->
         <div class="ps-printed" id="ps-printed" style="display:none"></div>
       </div>
@@ -695,7 +695,7 @@
       </div>
       <div class="ps-cta-foot">
         <span class="ps-cta-pill">Start now &rarr; <span id="ps-cta-pill-url">pulllist.app</span></span>
-        <span class="ps-cta-alt">or ask a staff member<span data-paid-only> &middot; 973-586-9182</span></span>
+        <span class="ps-cta-alt">or ask a staff member<span data-paid-only data-contact-requires="phone"> &middot; <span data-tenant-phone>973-586-9182</span></span></span>
       </div>
     </div>
 
@@ -708,7 +708,7 @@
 </div>
 
 <footer class="site-footer">
-  Service provided by <span data-tenant-name>Ray &amp; Judy's Book Stop</span><span data-paid-only> &middot; Rockaway, NJ</span>
+  Service provided by <span data-tenant-name>Ray &amp; Judy's Book Stop</span><span data-paid-only data-contact-requires="town"> &middot; <span data-tenant-town>Rockaway, NJ</span></span>
   <div class="site-footer-links"><span data-paid-only><a href="policy.html">Pull-List Policy</a> &middot; </span><a href="terms.html">Terms of Use</a> &middot; <a href="privacy.html">Privacy</a></div>
 </footer>
 
@@ -1098,14 +1098,19 @@
       const printIsPaid = Tier.isPaid(printTenant);
       const infoEl = document.getElementById('print-store-info');
       infoEl.textContent = '';
-      if (printIsPaid) {
+      // Store-contact S3: the shop's own name and phone (Settings ▸ Store
+      // contact); a blank one drops its line, never Ray & Judy's text.
+      if (printIsPaid && printTenant.display_name) {
         const nameDiv = document.createElement('div');
         nameDiv.style.cssText = 'font-weight:700;font-size:0.95rem;color:#111';
-        nameDiv.textContent = printTenant.display_name || "Ray & Judy's Book Stop";
+        nameDiv.textContent = printTenant.display_name;
         infoEl.appendChild(nameDiv);
+      }
+      const printPhone = StoreContact.phone(printTenant);
+      if (printPhone) {
         const phoneDiv = document.createElement('div');
         phoneDiv.style.cssText = 'margin-top:2px';
-        phoneDiv.textContent = '973-586-9182';
+        phoneDiv.textContent = printPhone;
         infoEl.appendChild(phoneDiv);
       }
       const linkDiv = document.createElement('div');

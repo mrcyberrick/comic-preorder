@@ -301,7 +301,7 @@
 </div>
 
 <footer class="site-footer">
-  Service provided by <span data-tenant-name>Ray &amp; Judy's Book Stop</span><span data-paid-only> &middot; Rockaway, NJ</span>
+  Service provided by <span data-tenant-name>Ray &amp; Judy's Book Stop</span><span data-paid-only data-contact-requires="town"> &middot; <span data-tenant-town>Rockaway, NJ</span></span>
   <div class="site-footer-links"><span data-paid-only><a href="policy.html">Pull-List Policy</a> &middot; </span><a href="terms.html">Terms of Use</a> &middot; <a href="privacy.html">Privacy</a></div>
 </footer>
 
@@ -356,13 +356,16 @@
   const isPaused  = !profile?.is_admin && profile?.status === 'suspended';
   const isBlocked = isPending || isPaused;
   const PAUSED_BTN_LABEL = '\uD83D\uDD12 Account paused';
-  // Free tier shows no phone/address (F72) — only a paid tenant's own contact info.
-  const _isPaidTenant = Tier.isPaid(TenantContext.current());
-  const PAUSED_BANNER_BODY = _isPaidTenant
-    ? 'You can still browse the catalog, but reservations are paused for now. ' +
-      'Give us a call and we can get you going again — (973)&nbsp;586-9182.'
-    : 'You can still browse the catalog, but reservations are paused for now. ' +
-      'Contact the shop to get going again.';
+  // Free tier shows no phone (F72). A paid shop shows its OWN phone from
+  // Settings ▸ Store contact (store-contact S3); with none set, the call
+  // sentence drops. The shop's own name in both tiers, escaped.
+  const _shopPhone = StoreContact.phoneHtml(TenantContext.current());
+  const _shopName  = escapeHtml(TenantContext.current().display_name) || 'the shop';
+  const PAUSED_BANNER_BODY =
+    'You can still browse the catalog, but reservations are paused for now. ' +
+    (_shopPhone
+      ? 'Give us a call and we can get you going again — ' + _shopPhone + '.'
+      : 'Contact the shop to get going again.');
   if (isBlocked) {
     // Inject the pending banner below the page header
     const header = document.querySelector('.page-header');
@@ -383,12 +386,9 @@
           '<div style="font-size:0.82rem;color:var(--text-secondary);line-height:1.6">' +
             (isPaused
               ? PAUSED_BANNER_BODY
-              : !_isPaidTenant
-              ? 'You can browse the upcoming catalog while we confirm your details. ' +
-                'Reservations will be available once ' + (TenantContext.current().display_name || 'the shop') + ' approves your account.'
               : 'You can browse the upcoming catalog while we confirm your details. ' +
-            'Reservations will be available once Ray\u0026nbsp;&amp;\u0026nbsp;Judy\u2019s Book Stop approves your account. ' +
-            'Questions? Call us at (973)\u0026nbsp;586-9182.') +
+                'Reservations will be available once ' + _shopName + ' approves your account.' +
+                (_shopPhone ? ' Questions? Call us at ' + _shopPhone + '.' : '')) +
           '</div>' +
         '</div>';
       header.insertAdjacentElement('afterend', banner);
