@@ -23,6 +23,10 @@
   --accent:        #e8321c;
   --accent-hover:  #ff4a30;
   --accent-dim:    rgba(232,50,28,0.15);
+  /* Danger and error. Same red as the platform accent, but fixed: a shop's own
+     color (BrandColor.set() in app.js) replaces --accent* and never these. */
+  --danger:        #e8321c;
+  --danger-dim:    rgba(232,50,28,0.15);
   --lunar:         #3b82f6;
   --lunar-dim:     rgba(59,130,246,0.15);
   --prh:           #a855f7;
@@ -917,10 +921,10 @@ button { cursor: pointer; font-family: var(--font-body); }
 .btn-ghost:hover { background: var(--bg-elevated); color: var(--text-primary); }
 .btn-danger {
   background: transparent;
-  color: var(--accent);
-  border: 1px solid var(--accent);
+  color: var(--danger);
+  border: 1px solid var(--danger);
 }
-.btn-danger:hover { background: var(--accent); color: #fff; }
+.btn-danger:hover { background: var(--danger); color: #fff; }
 .btn-full { width: 100%; }
 .btn-sm { padding: 6px 12px; font-size: 0.78rem; }
 .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none !important; }
@@ -1869,7 +1873,7 @@ button { cursor: pointer; font-family: var(--font-body); }
 }
 .mode-dot[hidden] { display: none; }
 .mode-dot.dot-warn { background: var(--warning); }
-.mode-dot.dot-alert { background: var(--accent); }
+.mode-dot.dot-alert { background: var(--danger); }
 .admin-mode.active .mode-dot { box-shadow: 0 0 0 2px var(--bg); }
 /* Mode-gating for page chrome.
    A CLASS, not an inline style, and deliberately so: two of these elements
@@ -2063,7 +2067,7 @@ button { cursor: pointer; font-family: var(--font-body); }
   max-width: 300px;
 }
 .toast.success { border-left: 3px solid var(--success); }
-.toast.error   { border-left: 3px solid var(--accent); }
+.toast.error   { border-left: 3px solid var(--danger); }
 @keyframes slideIn {
   from { transform: translateX(20px); opacity: 0; }
   to   { transform: translateX(0);    opacity: 1; }

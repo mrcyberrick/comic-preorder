@@ -775,7 +775,7 @@
       // Token expired or already used — show sign in with message
       inviteBanner.style.display = 'block';
       inviteGreeting.textContent = 'Your invite link has expired.';
-      inviteGreeting.style.color = 'var(--accent)';
+      inviteGreeting.style.color = 'var(--danger)';
       document.querySelector('#invite-banner div:last-child').innerHTML =
         'Use the <strong style="color:var(--text-primary)">Forgot your password?</strong> link below — we\'ll send a fresh link to your email right away.';
       setPasswordForm.style.display = 'none';
