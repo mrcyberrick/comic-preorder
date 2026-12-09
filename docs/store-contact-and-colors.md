@@ -457,14 +457,21 @@ depend on S2 (PR #198); they can promote in either order once the fill is done.
 - **Playwright fixtures (the S0 note's question): yes, one test asserts a FREE shop's color applies.**
   `09-promo-banner` "renders correctly with a custom tenant accent color" writes `#123456` to the run's
   synthetic shop, which `createTestTenant` creates with no plan (so `free`), and expects a signed-in customer
-  to see it. **It will fail once S4 is on staging. Not edited.** Proposed: set that shop to `pro` for that one
-  test (restore in `finally`) and add the converse, that `free` shows platform red. `08-branding-unit` is
+  to see it. ~~**It will fail once S4 is on staging. Not edited.** Proposed: set that shop to `pro` for that one
+  test (restore in `finally`) and add the converse, that `free` shows platform red.~~ **CHANGED 2026-12-09
+  (Rick: "Yes, do both"), local suite only:** that test now makes the shop `pro` for its own run, and a new
+  test asserts a free shop shows platform red. Spec 09 is 6/6 on the branch preview. On staging before the
+  merge the new free-shop test fails (the old pages ignore the plan), 5 others pass. `08-branding-unit` is
   unaffected (it passes no plan, the signed-out path). `pw-2d3c4d60` / `pw-fc2e3fc7` are leftover shops no
   spec reads.
-- **Observed, not changed, not filed:** some danger styling is drawn with the accent, so a shop's color
-  repaints it: `.btn-danger`, `.toast.error`, `.mode-dot.dot-alert` (`style.css`), the error text colors in
-  `admin.html`, and `.ship-file.is-bad` / the background of `.ship-note.is-error` (`arrivals.html`). None is in
-  § 1.3's list. Rick's call.
+- **Danger and error styles pinned red, 2026-12-09 (`91cc770`, Rick: "Yes, do both").** ~~Observed, not
+  changed, not filed:~~ some were drawn with the accent, so a shop's color repainted them. They now use
+  `--danger` / `--danger-dim` (`style.css`), which a shop's color never changes: `.btn-danger`,
+  `.toast.error`, `.mode-dot.dot-alert`, the two shipment-upload error styles (`arrivals.html`), the three
+  error messages in `admin.html`, and the "invite link has expired" line (`index.html`). Brand styling,
+  including the order-window-closed notices, still follows the accent. Harness section G: 10 new checks, all
+  failing on the commit before; **77/77 on the working tree and on the branch preview**. Layout shift is
+  unaffected (the free shop's phone sign-in page reads 0.074 to 0.120 run to run on both old and new code).
 - **Not verified:** WebKit or a real phone; a real DNS `<slug>.pulllist.app` page with a custom color (the
   harness answers that hostname itself, F145); production.
 
