@@ -146,6 +146,12 @@
       white-space: nowrap;
       cursor: default;
     }
+    /* These tints follow a shop's own accent color; plain red is the fallback
+       (see the @supports note in style.css). */
+    @supports (color: color-mix(in srgb, red 50%, transparent)) {
+      .month-arrivals-count { border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+      .foc-locked-chip { border-color: color-mix(in srgb, var(--accent) 25%, transparent); }
+    }
     .month-arrivals-grid {
       display: flex;
       flex-wrap: wrap;

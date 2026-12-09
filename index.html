@@ -311,9 +311,11 @@
 
     <button type="button" class="ax-authclose" data-signin-close aria-label="Close sign in">✕</button>
 
-    <div class="ax-when-tenant" data-paid-only style="display:flex;justify-content:center;margin-bottom:16px">
+    <!-- Shown or removed by Branding.apply(); the image holds its space but
+         stays invisible until then (see app.js). -->
+    <div class="ax-when-tenant" data-tenant-logo-block style="display:flex;justify-content:center;margin-bottom:16px">
       <img data-tenant-logo src="bookstop_logo.png" alt="Ray &amp; Judy's Book Stop"
-           style="height:72px;width:auto;object-fit:contain">
+           style="height:72px;width:auto;object-fit:contain;visibility:hidden">
     </div>
     <div class="ax-authmark ax-when-apex" role="img" aria-label="PULLLIST"></div>
     <div class="login-logo">PULL<span>LIST</span></div>
@@ -324,7 +326,6 @@
 
     <!-- ── Invite Welcome Banner (shown when invite token detected) ── -->
     <div id="invite-banner" style="display:none;margin-bottom:24px;
-         background:rgba(232,50,28,0.08);border:1px solid rgba(232,50,28,0.25);
          border-radius:var(--radius);padding:16px;">
       <div style="font-size:0.78rem;font-weight:700;letter-spacing:0.06em;
                   color:var(--accent);margin-bottom:6px;text-transform:uppercase">

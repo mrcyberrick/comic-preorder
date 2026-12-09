@@ -546,6 +546,18 @@ button { cursor: pointer; font-family: var(--font-body); }
   line-height: 1.4;
 }
 .deadline-banner strong { color: var(--text-primary); }
+/* Red TINTS that follow a shop's own accent color (store-contact S4). Each rule
+   keeps the plain red as its default and puts the color-mix() version inside
+   @supports: a declaration containing var() is accepted at parse time even where
+   color-mix() is unsupported, and then computes to nothing instead of falling
+   back. With no custom color the two look identical. Danger, risk and error reds
+   are deliberately NOT converted. */
+@supports (color: color-mix(in srgb, red 50%, transparent)) {
+  .deadline-banner {
+    background: color-mix(in srgb, var(--accent) 7%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+}
 
 /* The same message, CENTRED OVER THE BANNER (catalog.html, Rick 2026-10-09: "Move Reserve
    by message centered over banner"). A second element rather than a moved one, on purpose:
@@ -579,6 +591,9 @@ button { cursor: pointer; font-family: var(--font-body); }
 }
 .deadline-hero strong { color: var(--text-primary); }
 .deadline-hero .foc-label { margin-left: 6px; }
+@supports (color: color-mix(in srgb, red 50%, transparent)) {
+  .deadline-hero { border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+}
 @media (min-width: 1101px) { #deadline-banner { display: none !important; } }
 @media (max-width: 1100px) { .deadline-hero   { display: none !important; } }
 @media print               { .deadline-hero   { display: none !important; } }
@@ -788,6 +803,23 @@ button { cursor: pointer; font-family: var(--font-body); }
     radial-gradient(ellipse at 20% 50%, rgba(232,50,28,0.06) 0%, transparent 60%),
     radial-gradient(ellipse at 80% 20%, rgba(59,130,246,0.04) 0%, transparent 60%),
     var(--bg);
+}
+@supports (color: color-mix(in srgb, red 50%, transparent)) {
+  .login-page {
+    background:
+      radial-gradient(ellipse at 20% 50%, color-mix(in srgb, var(--accent) 6%, transparent) 0%, transparent 60%),
+      radial-gradient(ellipse at 80% 20%, rgba(59,130,246,0.04) 0%, transparent 60%),
+      var(--bg);
+  }
+}
+/* index.html's "You've been invited" box (its tint was an inline style, which
+   cannot sit inside @supports). */
+#invite-banner { background: rgba(232,50,28,0.08); border: 1px solid rgba(232,50,28,0.25); }
+@supports (color: color-mix(in srgb, red 50%, transparent)) {
+  #invite-banner {
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 25%, transparent);
+  }
 }
 .login-card {
   width: 100%;
@@ -1467,6 +1499,9 @@ button { cursor: pointer; font-family: var(--font-body); }
 }
 .btn-reserve.reserved:hover {
   background: rgba(232,50,28,0.25);
+}
+@supports (color: color-mix(in srgb, red 50%, transparent)) {
+  .btn-reserve.reserved:hover { background: color-mix(in srgb, var(--accent) 25%, transparent); }
 }
 
 /* ── Welcome Modal ─────────────────────────────────────────── */
