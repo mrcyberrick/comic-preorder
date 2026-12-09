@@ -1,4 +1,9 @@
--- STATUS: staging=PENDING | prod=PENDING
+-- STATUS: staging=APPLIED 2026-12-09 | prod=PENDING
+--         STAGING: applied by Rick 2026-12-09. STEP 0 first showed the recorded body, anon and
+--         authenticated grants, no admin_set_brand_color. STEP 1 verdict as pasted: 'OK - color
+--         function ready (signed-in only), lookup strips color and logo from free shops';
+--         free_shops_with_something_to_strip = 3 (the header below predicted 2); shops_here:
+--         demoshop, five pw-* test shops, raysandjudys, riverside-comics. STEP 2 not run.
 -- (F105) This line is the applied-state record. Update it the moment you run this file, with the REAL
 -- state and no qualifier the regex cannot see: /promote-prod step 0 matches prod=(APPLIED|N/A).
 -- ============================================================================
