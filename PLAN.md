@@ -1,6 +1,6 @@
 # Agent batch plan, 2026-12-03
 
-**STATUS:** COMPLETE (all items built; draft PRs #195-#203; 2026-12-07: #196, #197, #200 and #203 merged into staging, #195, #198, #199, #201 and #202 still open; P9 applied to the local suite, not in git) *(read "eight draft PRs #195-#202, none merged" until 2026-12-07)* | staging=— | prod=— | findings=F184, F170, F130, F178, F161, F90 (no new ID consumed by the batch); F186 filed 2026-12-04 from the P22 proposal
+**STATUS:** COMPLETE (all items built; draft PRs #195-#203; 2026-12-07: #196, #197, #200 and #203 merged into staging; 2026-12-08: #199, #201 and #202 merged into staging, full Playwright suite green after each; #195 and #198 still open; P9 and PW-ISO stay in the local suite, not in git, on Rick's word) *(read "eight draft PRs #195-#202, none merged" until 2026-12-07, and "#195, #198, #199, #201 and #202 still open" until 2026-12-08)* | staging=— | prod=— | findings=F184, F170, F130, F178, F161, F90 (no new ID consumed by the batch); F186 filed 2026-12-04 from the P22 proposal
 
 *(This line read "IN PROGRESS" until the batch finished, 2026-12-03 evening.)*
 
