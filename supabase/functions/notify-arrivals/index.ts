@@ -44,19 +44,25 @@ const APP_BASE_URL = Deno.env.get('APP_BASE_URL') ?? 'https://pulllist.app'
 const MAIL_FROM_EMAIL = Deno.env.get('MAIL_FROM_EMAIL') ?? 'noreply@mrcyberrick.us'
 
 // ── F72 G-F shared tenant-identity block — BEGIN ─────────────────────────────
-// Byte-identical in approve-customer, invite-customer, notify-customers,
-// reset-password and send-my-list; a grep gate checks the five copies match
-// (docs/f72-g-f-mail-and-signup-gate.md, V2). Every tenant's own display_name
-// is shown, both tiers; plan = 'pro' adds the shop address and phone. On any
-// lookup failure the mail says PULLLIST, never MAIL_FROM_NAME (that secret
-// holds the founding tenant's name, so falling back to it re-leaks it).
+// Byte-identical in approve-customer, convert-paper-customer, invite-customer,
+// notify-arrivals, notify-customers, reset-password and send-my-list; a test
+// checks the seven copies match (test/store-contact-mail.test.mjs; first gated
+// in docs/f72-g-f-mail-and-signup-gate.md, V2). Every tenant's own display_name
+// is shown, both tiers; plan = 'pro' adds the shop's own street address and
+// phone, read from its tenants row (store contact S2,
+// docs/store-contact-and-colors.md). An empty field omits its part, and there is
+// no fallback to any other shop's details. On any lookup failure the mail says
+// PULLLIST, never MAIL_FROM_NAME (that secret holds the founding tenant's name,
+// so falling back to it re-leaks it).
 const PLATFORM_NAME = 'PULLLIST'
 
-// Q14: the only `pro` tenant is the founding store, so the paid contact line is
-// a literal. A second paid tenant needs it read from the tenants row instead.
-const PAID_CONTACT_HTML = '40 W Main St. Rockaway, NJ 07866 &middot; (973) 586-9182'
-
-type TenantIdentity = { storeName: string; isPaid: boolean; location: string }
+type TenantIdentity = {
+  storeName: string
+  isPaid: boolean
+  location: string
+  contactPhone: string
+  postalAddress: string
+}
 
 function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -68,16 +74,28 @@ function mailFromName(t: TenantIdentity): string {
   return t.storeName.replace(/[<>"\r\n]/g, '').trim() || PLATFORM_NAME
 }
 
+// The paid footer's contact text: the escaped non-empty parts of [street
+// address, phone] joined with ' &middot; '. Empty when both are blank, and the
+// caller then omits its contact line. `address` lets an email that must print a
+// postal address (the catalog email; the arrivals email when it carries picks)
+// pass tenants.location when the street address is blank.
+function paidContactHtml(t: TenantIdentity, address: string = t.postalAddress): string {
+  return [address, t.contactPhone]
+    .filter(s => s)
+    .map(s => escapeHtml(s).replace(/"/g, '&quot;').replace(/'/g, '&#39;'))
+    .join(' &middot; ')
+}
+
 async function fetchTenantIdentity(
   supabaseUrl: string | undefined,
   serviceKey: string | undefined,
   tenantId: string | null | undefined,
 ): Promise<TenantIdentity> {
-  const fallback: TenantIdentity = { storeName: PLATFORM_NAME, isPaid: false, location: '' }
+  const fallback: TenantIdentity = { storeName: PLATFORM_NAME, isPaid: false, location: '', contactPhone: '', postalAddress: '' }
   if (!supabaseUrl || !serviceKey || !tenantId) return fallback
   try {
     const res = await fetch(
-      `${supabaseUrl}/rest/v1/tenants?id=eq.${encodeURIComponent(tenantId)}&select=display_name,plan,location`,
+      `${supabaseUrl}/rest/v1/tenants?id=eq.${encodeURIComponent(tenantId)}&select=display_name,plan,location,contact_phone,postal_address`,
       { headers: { Authorization: `Bearer ${serviceKey}`, apikey: serviceKey, Accept: 'application/json' } },
     )
     if (!res.ok) return fallback
@@ -85,9 +103,11 @@ async function fetchTenantIdentity(
     const row = Array.isArray(rows) ? rows[0] : undefined
     if (!row) return fallback
     return {
-      storeName: (typeof row.display_name === 'string' && row.display_name.trim()) ? row.display_name : PLATFORM_NAME,
-      isPaid:    row.plan === 'pro',
-      location:  typeof row.location === 'string' ? row.location.trim() : '',
+      storeName:     (typeof row.display_name === 'string' && row.display_name.trim()) ? row.display_name : PLATFORM_NAME,
+      isPaid:        row.plan === 'pro',
+      location:      typeof row.location === 'string' ? row.location.trim() : '',
+      contactPhone:  typeof row.contact_phone === 'string' ? row.contact_phone.trim() : '',
+      postalAddress: typeof row.postal_address === 'string' ? row.postal_address.trim() : '',
     }
   } catch (err) {
     console.warn('fetchTenantIdentity: lookup failed', String(err))
@@ -503,9 +523,12 @@ Deno.serve(async (req) => {
       const linkBase = linkBaseFor(identity.isPaid, plan.tenant.slug)
 
       // A send that includes picks must carry the shop's postal address (the rule notify-customers
-      // follows, Q13): a paid shop's contact line has it, a free shop needs tenants.location. A free
-      // shop with none gets this email WITHOUT picks rather than not at all. And no secret, no picks.
-      const picksEnabled = PREFS_LINKS_OK && (identity.isPaid || !!identity.location)
+      // follows, Q13). Store contact S2: that address is tenants.postal_address, else
+      // tenants.location, on both tiers, and it is what the footer prints when picks are in the
+      // email. A shop with neither gets this email WITHOUT picks rather than not at all. And no
+      // secret, no picks.
+      const picksPostalAddress = identity.postalAddress || identity.location
+      const picksEnabled = PREFS_LINKS_OK && !!picksPostalAddress
       const picksByUser = new Map<string, EmailPick[]>()
       if (picksEnabled) {
         await inBatches(plan.recipients.filter(r => r.wantsPicks), 4, async (r) => {
@@ -528,7 +551,7 @@ Deno.serve(async (req) => {
             linkBase,
             settingsLine: links ? settingsLinkHtml(links.page) : '',
             noLinks: !links,
-            freeLocation: picks.length && !identity.isPaid ? identity.location : '',
+            picksAddress: picks.length ? picksPostalAddress : '',
           })
           const mailRes = await fetch('https://api.resend.com/emails', {
             method: 'POST',
@@ -595,7 +618,7 @@ function buildArrivalsEmail(
   available: DigestRow[],
   unavailable: DigestRow[],
   identity: TenantIdentity,
-  opts: { picksHtml: string; linkBase: string; settingsLine: string; noLinks: boolean; freeLocation: string },
+  opts: { picksHtml: string; linkBase: string; settingsLine: string; noLinks: boolean; picksAddress: string },
 ): string {
   const safeStore = escapeHtml(identity.storeName)
   const totalQty = available.reduce((s, r) => s + (r.quantity || 1), 0)
@@ -648,18 +671,22 @@ function buildArrivalsEmail(
       </ul>
     </div>` : ''
 
-  const contactParagraph = identity.isPaid
+  // Store contact S2: a paid shop's own street address and phone. When the email carries picks and no
+  // street address is on file, the postal address it must print (tenants.location) takes its place.
+  // With nothing on file the paragraph is left out; with no phone it does not ask for a call.
+  const paidContact = identity.isPaid ? paidContactHtml(identity, identity.postalAddress || opts.picksAddress) : ''
+  const contactParagraph = paidContact
     ? `    <p style="margin-top:24px;font-size:0.78rem;color:#666;line-height:1.6">
-      Questions? Stop by or give us a call.<br>
-      ${safeStore} &middot; ${PAID_CONTACT_HTML}
+      Questions? ${identity.contactPhone ? 'Stop by or give us a call.' : 'Stop by the shop.'}<br>
+      ${safeStore} &middot; ${paidContact}
     </p>
 `
     // A free shop's email carries no contact line unless it includes picks, which must carry a
-    // postal address (Q13); then it is the shop's own tenants.location.
-    : opts.freeLocation
+    // postal address (Q13): tenants.postal_address, else tenants.location.
+    : !identity.isPaid && opts.picksAddress
       ? `    <p style="margin-top:24px;font-size:0.78rem;color:#666;line-height:1.6">
       Questions? Stop by the shop.<br>
-      ${safeStore} &middot; ${escapeHtml(opts.freeLocation)}
+      ${safeStore} &middot; ${escapeHtml(opts.picksAddress)}
     </p>
 `
       : ''

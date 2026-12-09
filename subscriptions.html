@@ -343,7 +343,7 @@
 </div>
 
 <footer class="site-footer">
-  Service provided by <span data-tenant-name>Ray &amp; Judy's Book Stop</span><span data-paid-only> &middot; Rockaway, NJ</span>
+  Service provided by <span data-tenant-name>Ray &amp; Judy's Book Stop</span><span data-paid-only data-contact-requires="town"> &middot; <span data-tenant-town>Rockaway, NJ</span></span>
   <div class="site-footer-links"><span data-paid-only><a href="policy.html">Pull-List Policy</a> &middot; </span><a href="terms.html">Terms of Use</a> &middot; <a href="privacy.html">Privacy</a></div>
 </footer>
 
@@ -429,8 +429,11 @@ function confirmDialog(message, okLabel = 'Unsubscribe') {
   const isPending = !profile?.is_admin && profile?.status === 'pending';
   const isPaused  = !profile?.is_admin && profile?.status === 'suspended';
   const isBlocked = isPending || isPaused;
-  // Free tier shows no phone/address (F72) — only a paid tenant's own contact info.
-  const _isPaidTenant = Tier.isPaid(TenantContext.current());
+  // Free tier shows no phone (F72). A paid shop shows its OWN phone from
+  // Settings ▸ Store contact (store-contact S3); with none set, the call
+  // sentence drops. The shop's own name in both tiers, escaped.
+  const _shopPhone = StoreContact.phoneHtml(TenantContext.current());
+  const _shopName  = escapeHtml(TenantContext.current().display_name) || 'the shop';
   const BLOCKED_TITLE = isPaused
     ? 'Your account is paused — call the store to resume'
     : 'Available once your account is approved';
@@ -452,17 +455,13 @@ function confirmDialog(message, okLabel = 'Unsubscribe') {
           '</div>' +
           '<div style="font-size:0.82rem;color:var(--text-secondary);line-height:1.6">' +
             (isPaused
-              ? _isPaidTenant
-                ? 'You can still manage your existing subscriptions, but subscribing to new series is paused for now. ' +
-                  'Give us a call and we can get you going again — (973)&nbsp;586-9182.'
-                : 'You can still manage your existing subscriptions, but subscribing to new series is paused for now. ' +
-                  'Contact the shop to get going again.'
-              : !_isPaidTenant
-              ? 'You can view your subscriptions while we confirm your details. ' +
-                'New subscriptions will be available once ' + (TenantContext.current().display_name || 'the shop') + ' approves your account.'
+              ? 'You can still manage your existing subscriptions, but subscribing to new series is paused for now. ' +
+                (_shopPhone
+                  ? 'Give us a call and we can get you going again — ' + _shopPhone + '.'
+                  : 'Contact the shop to get going again.')
               : 'You can view your subscriptions while we confirm your details. ' +
-                'New subscriptions will be available once Ray&nbsp;&amp;&nbsp;Judy’s Book Stop approves your account. ' +
-                'Questions? Call us at (973)&nbsp;586-9182.') +
+                'New subscriptions will be available once ' + _shopName + ' approves your account.' +
+                (_shopPhone ? ' Questions? Call us at ' + _shopPhone + '.' : '')) +
           '</div>' +
         '</div>';
       header.insertAdjacentElement('afterend', banner);
@@ -493,7 +492,7 @@ function confirmDialog(message, okLabel = 'Unsubscribe') {
   // Variant-only reservations never qualify (variant collectors often don't
   // want the standard cover auto-reserved).
   function isStandardCover(c) {
-    return !c.variant_type || c.variant_type === 'Standard' || c.variant_type === 'Primary Title';
+    return isStandardCoverType(c.variant_type);
   }
 
   // When a series has both a comic issue and a TPB (both are standard covers),

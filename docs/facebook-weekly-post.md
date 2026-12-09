@@ -1,6 +1,6 @@
 # Weekly Facebook post for Ray & Judy's Book Stop (PLAN + RUNBOOK DRAFT)
 
-**STATUS:** LIVE 2026-11-04, **NOT PUBLIC 2026-11-11: signed out, the Page shows neither the app's Nov 11 post nor its Nov 4 post (only Rick's own Nov 3 post); the Weekly Post app is still in Development mode, which shows app posts only to people with a role on the app. Fix: switch the app to Live (§ 8, 2026-11-11).** Was: FIXED 2026-11-11: non-expiring Page token saved (13:44Z, Debugger: Type Page, Page ID 218209818226021, Expires Never) and this week posted by hand (run `43032194163`); Rick: visible on the Page; every run now checks the token first (`weekly-pull-feed` `27e945a3`); data access ends Tue 2027-02-09 (renewal reminder Tue 2027-02-02); the next automatic post is Tue 2026-11-17 evening.** Was: BROKEN 2026-11-10: the first automatic post to Ray & Judy's real Page (run `42936326810`) was refused, HTTP 401 code 190, `Session has expired on Wednesday, 04-Nov-26 10:00:00 PST`. The Page token saved 2026-11-04 was short-lived (taken from `me/accounts` before the user token was extended), so it died about 70 minutes after the hand post. Nothing posted, no record saved. Fix: a non-expiring Page token (§ 8, 2026-11-11).** Was: LIVE 2026-11-04 — **posting to Ray & Judy's REAL Page (`218209818226021`) since 2026-11-04 (first post run `41871121394`); follower visibility while the app is in Development mode not yet checked.** Was: **LIVE on `weekly-pull-feed` `main` (`0b8ed69f`), ON for the TEST Page; since 2026-10-28 it posts right after the scheduled Tuesday newsletter run (`workflow_run`), not on its own Wednesday cron, which GitHub never started on 10-28 (posted by hand that day, Rick checked it); first automatic run Tue 2026-11-03 evening (T6)**; **T1-T5 GREEN 2026-10-21 on the test Page** (first real post made, rerun posted nothing, both forced failures red); Rick confirmed the post, both links and both failure emails; owed: T6 (schedule on, test Page) and R5 | staging=— | prod=— | findings=none consumed
+**STATUS:** LIVE 2026-11-04, **APP PUBLISHED 2026-12-03 (Rick): business verification Verified the same day, then Publish; a dry run after publishing (`47149086354`) read the token green ("never expires, data access until 2027-02-09"). NOT YET SEEN PUBLIC: Rick's signed-out look at the Dec 2 post is owed, and the next automatic post is Tue 2026-12-08 evening (§ 8, 2026-12-03).** Was: NOT PUBLIC; Meta Business verification submitted 2026-12-03, "In review". Was: NOT PUBLIC 2026-11-11: signed out, the Page shows neither the app's Nov 11 post nor its Nov 4 post (only Rick's own Nov 3 post); the Weekly Post app is still in Development mode, which shows app posts only to people with a role on the app. Fix: switch the app to Live (§ 8, 2026-11-11).** Was: FIXED 2026-11-11: non-expiring Page token saved (13:44Z, Debugger: Type Page, Page ID 218209818226021, Expires Never) and this week posted by hand (run `43032194163`); Rick: visible on the Page; every run now checks the token first (`weekly-pull-feed` `27e945a3`); data access ends Tue 2027-02-09 (renewal reminder Tue 2027-02-02); the next automatic post is Tue 2026-11-17 evening.** Was: BROKEN 2026-11-10: the first automatic post to Ray & Judy's real Page (run `42936326810`) was refused, HTTP 401 code 190, `Session has expired on Wednesday, 04-Nov-26 10:00:00 PST`. The Page token saved 2026-11-04 was short-lived (taken from `me/accounts` before the user token was extended), so it died about 70 minutes after the hand post. Nothing posted, no record saved. Fix: a non-expiring Page token (§ 8, 2026-11-11).** Was: LIVE 2026-11-04 — **posting to Ray & Judy's REAL Page (`218209818226021`) since 2026-11-04 (first post run `41871121394`); follower visibility while the app is in Development mode not yet checked.** Was: **LIVE on `weekly-pull-feed` `main` (`0b8ed69f`), ON for the TEST Page; since 2026-10-28 it posts right after the scheduled Tuesday newsletter run (`workflow_run`), not on its own Wednesday cron, which GitHub never started on 10-28 (posted by hand that day, Rick checked it); first automatic run Tue 2026-11-03 evening (T6)**; **T1-T5 GREEN 2026-10-21 on the test Page** (first real post made, rerun posted nothing, both forced failures red); Rick confirmed the post, both links and both failure emails; owed: T6 (schedule on, test Page) and R5 | staging=— | prod=— | findings=none consumed
 **Owner:** Rick. **Planning:** this doc. **Execution:** one Sonnet CLI session after sign-off, Meta steps Rick-in-the-loop.
 **Repo touched by execution:** `mrcyberrick/weekly-pull-feed` only (public; where the newsletter runs). **No change to this repo's app code, no SQL, no Supabase change, no `config.js`.**
 **Last verified against live:** 2026-10-14, read-only: `weekly-pull-feed` `origin/main` at `c0a423c5` (both workflows, `check-stamp.js`, `preflight-week.js`, the builder's exports), the live `rss.xml` and `newsletter.html` on GitHub Pages.
@@ -765,6 +765,51 @@ Development to Live (or Publish in the left menu). App Review is not expected to
 role on both the app and the Page). **Not established:** whether the two existing posts become public
 when the app goes Live, or must be re-posted; whether the token survives the mode switch (a dry run's
 token check will show it).
+
+**2026-12-02, read from the runs (Rick: "The post failed to reach the Production page and the date was wrong on the graphic").**
+(1) **The automatic posts DID run and post, to the real Page:** Tue 11-17 run `44225863158` (week 11-16, "Nov 18!", 113
+arrivals, `Posted: .../posts/1803977088403905`) and Tue 11-24 run `45543865625` (week 11-23, "Nov 25!", 104 arrivals,
+`Posted: .../posts/1813172670817680`), each with the token check reading "never expires, data access until 2027-02-09".
+**The public cannot see them:** Rick's signed-out view still shows his own NOV 4 hand post (Nov 3, 8:28 PM) as the newest,
+so the "wrong date" is the newest post the public CAN see, not a wrong picture. The Weekly Post app is still in
+Development mode (Publish needs Meta Business verification, 2026-11-11 entry); whether verification was started is not
+recorded. (2) **This week's newsletter cron started about 19.5 hours late:** scheduled run `46926661813` started
+Wed 2026-12-02 16:33:59Z and sent by 16:38:45Z (82 titles, feed commit `0161e7d3`). **"Post to Facebook" had NOT
+started by 16:55Z**, 16 minutes after it finished (earlier weeks started within about 5 minutes); cause not established.
+(3) Dry run `46929686559` (posts nothing) built this week's picture: DEC 2, 82 new arrivals, Infernal Hulk vs.
+Avengers #1 | Iron Man #12 | Maximum X-Men #1, token check green, cache key `fb-posted-218209818226021-2026-11-30` not
+present. Downloaded for a hand post.
+
+**2026-12-03: Meta Business verification submitted, status "In review" (Rick).** The app's Publish step required
+"Business verification for Weekly Post"; Rick submitted it and the status reads "Your business verification application
+is being reviewed by Meta." **Submitted with the shop's own details throughout** (Rick: business name, address, web
+address rjbookstop.com, and the phone used for the code); only the app's policy links (App settings, Basic) point at
+`pulllist.app/privacy.html`, which does not mention Facebook or the Weekly Post app. If Meta raises the policy, the fix is
+a short paragraph there (PULLLIST publishes the shop's posts on its behalf; collects nothing about viewers), staging then
+production. Nothing to do until it reads Verified (Meta says minutes to about 2 weeks). **Correction to
+item (2) above:** "Post to Facebook" DID start, at 16:56:01Z (run `46929955917`, `workflow_run`), about a minute after I
+looked, i.e. about 17 minutes after the newsletter finished. It posted this week's picture to the real Page
+(`Posted: .../posts/1822809363187344`; DEC 2, 82 arrivals, token check green), so the cache record for week 2026-11-30 now
+exists and a rerun would not double-post. Like Nov 11, 18 and 25 it is hidden from the public while the app is in
+Development mode. So **five app posts are hidden: Nov 4, Nov 11, Nov 18, Nov 25, Dec 2** (the Nov 4 one is the app's
+first, run `41871121394`). **Plan once Verified:** Rick deletes those five on the Page (they would be out of date if
+switching to Live made them public; whether it does is not established), then clicks Publish; then a dry run of
+"Post to Facebook" confirms the token survived the switch; then Rick checks the Page signed out after the next Tuesday
+post. Automatic posting stays on meanwhile (Rick has not asked to pause it); each Tuesday adds one more hidden post to
+delete.
+
+**2026-12-03, later: Verified, then Published (Rick).** Business verification read **Verified** the same day, and Rick
+reported "Successfully published app." Plan agreed beforehand: delete the four OLD app posts (Nov 4 `1786816563453291`,
+Nov 11 `1795201532614794`, Nov 18 `1803977088403905`, Nov 25 `1813172670817680`, all under
+`facebook.com/1786816593453288/posts/`) and **keep Dec 2** (`1822809363187344`, this week's, still correct), because it
+shows whether publishing makes an earlier hidden post public. Every Post to Facebook run since 11-03 was read: those five
+are the only app posts on the real Page (run `41751666166` posted to the TEST Page). **Dry run `47149086354` after
+publishing:** token check green ("the Page's own token, never expires, data access until 2027-02-09"), then "Already
+posted for the week of 2026-11-30 on this Page; nothing to do", so publishing did not break the token and the week's
+record holds. **Not yet established:** that the four old posts were deleted (not reported); whether the Dec 2 post is
+now visible signed out (Rick's check). If it is not, delete it and repost this week: clear the cache entry
+`fb-posted-218209818226021-2026-11-30`, then run the workflow with `dry_run` off (needs Rick's go). The first automatic
+post as a Live app is Tue 2026-12-08 evening.
 
 ## References
 

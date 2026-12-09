@@ -673,7 +673,7 @@
 </div>
 
 <footer class="site-footer">
-  Service provided by <span data-tenant-name>Ray &amp; Judy's Book Stop</span><span data-paid-only> &middot; Rockaway, NJ</span>
+  Service provided by <span data-tenant-name>Ray &amp; Judy's Book Stop</span><span data-paid-only data-contact-requires="town"> &middot; <span data-tenant-town>Rockaway, NJ</span></span>
   <div class="site-footer-links"><span data-paid-only><a href="policy.html">Pull-List Policy</a> &middot; </span><a href="terms.html">Terms of Use</a> &middot; <a href="privacy.html">Privacy</a></div>
 </footer>
 
@@ -5402,10 +5402,16 @@ There is no undo in the app.`);
     // don't change mid-render, and this feeds every card's print header below.
     const printTenant = TenantContext.current();
     const printIsPaid = Tier.isPaid(printTenant);
-    const printStoreLine = printIsPaid
-      ? `<div>${escapeHtml(printTenant.display_name || "Ray & Judy's Book Stop")} &middot; 973-586-9182 &middot; rjbookstop.com</div>
-              <div style="font-weight:700">View Online: ${escapeHtml(Tier.publicUrl(printTenant))}</div>`
-      : `<div style="font-weight:700">View Online: ${escapeHtml(Tier.publicUrl(printTenant))}</div>`;
+    // Store-contact S3: the shop's own name, phone and website (Settings ▸
+    // Store contact), each dropped when blank; a free shop shows none of them.
+    const printIdentity = printIsPaid
+      ? [printTenant.display_name, StoreContact.phone(printTenant), StoreContact.website(printTenant)]
+          .filter(Boolean).map(escapeHtml).join(' &middot; ')
+      : '';
+    const printStoreLine =
+      (printIdentity ? `<div>${printIdentity}</div>
+              ` : '') +
+      `<div style="font-weight:700">View Online: ${escapeHtml(Tier.publicUrl(printTenant))}</div>`;
     // A QR beside the identity text, every card — unlike the paper-only claim
     // banner further below, this is the same "go online" prompt the poster
     // and (until the same day) Print Catalog carry; a paper customer's card
@@ -6842,8 +6848,8 @@ There is no undo in the app.`);
 
     // F72 S3: tier-gated identity for this print job's header + @page footer.
     const printTenant = TenantContext.current();
-    const printIsPaid = Tier.isPaid(printTenant);
     const printViewOnline = Tier.publicUrl(printTenant);
+    const printWebsite = StoreContact.website(printTenant);   // store-contact S3: paid and set, else ''
     // D8 (customer engagement S4) tried a QR here and REMOVED it the same
     // day (Rick: legible at this sheet's page-1 header size only by eating
     // into the dense table's own space; the "View Online" text line is the
@@ -6866,7 +6872,7 @@ There is no undo in the app.`);
 
         // Variant label — inline grey suffix on the title line so it never forces
         // a second line; trimmed by the cell ellipsis if the row runs long.
-        const variantNote = (c.variant_type && c.variant_type !== 'Standard' && c.variant_type !== 'Primary Title')
+        const variantNote = !isStandardCoverType(c.variant_type)
           ? ` <span class="variant">&middot; ${escapeHtml(c.variant_type)}</span>` : '';
 
         return `
@@ -6914,7 +6920,7 @@ There is no undo in the app.`);
         font-weight: 700;
       }
       @bottom-right {
-        content: "${printIsPaid ? 'rjbookstop.com · ' : ''}View Online: ${printViewOnline}";
+        content: "${printWebsite ? StoreContact.cssString(printWebsite) + ' · ' : ''}View Online: ${printViewOnline}";
         font-family: Arial, sans-serif;
         font-size: 6.5pt;
         color: #999;
@@ -7203,9 +7209,13 @@ There is no undo in the app.`);
     const isPaid = Tier.isPaid(tenant);
     const address = escapeHtml(Tier.publicUrl(tenant));
     const qrSvg = QR.svg(QR.signupSheetUrl(tenant), 'Scan to start your pull list online');
+    // Store-contact S3: the shop's own phone and website, each dropped when blank.
+    const ssContact = [StoreContact.phone(tenant), StoreContact.website(tenant)]
+      .filter(Boolean).map(escapeHtml).join(' &middot; ');
     const storeLine = isPaid
-      ? `<div class="ss-store-name">${escapeHtml(tenant.display_name || "Ray & Judy's Book Stop")}</div>
-         <div>973-586-9182 &middot; rjbookstop.com</div>`
+      ? (tenant.display_name ? `<div class="ss-store-name">${escapeHtml(tenant.display_name)}</div>` : '') +
+        (ssContact ? `
+         <div>${ssContact}</div>` : '')
       : '';
     return `<!DOCTYPE html>
 <html>
@@ -7284,9 +7294,9 @@ There is no undo in the app.`);
 
     // F72 S3: no View Online CTA exists on this report (unlike Bagging List /
     // Print Catalog, PR #140) — not adding one here, just tier-gating what's
-    // already there. `rjbookstop.com` has no backing field (Q2, unresolved);
-    // paid keeps the literal, free shows nothing.
-    const printFooterWebsite = Tier.isPaid(TenantContext.current()) ? 'rjbookstop.com' : '';
+    // already there. Store-contact S3: the shop's own website (Settings ▸
+    // Store contact), escaped for the CSS string; free or blank shows nothing.
+    const printFooterWebsite = StoreContact.cssString(StoreContact.website(TenantContext.current()));
 
     // Grouped by PUBLISHER (F121 session 5) so the printed report matches the
     // on-screen tab. Before this it was a flat title list with a Distributor
@@ -7365,7 +7375,7 @@ There is no undo in the app.`);
         .map(cust => escapeHtml(cust.name) + (cust.qty > 1 ? ` (x${cust.qty})` : ''))
         .join(', ');
 
-      const variantNote = (c.variant_type && c.variant_type !== 'Standard' && c.variant_type !== 'Primary Title')
+      const variantNote = !isStandardCoverType(c.variant_type)
         ? `<span class="variant">${escapeHtml(c.variant_type)}</span>` : '';
 
       return `

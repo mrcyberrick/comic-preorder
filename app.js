@@ -142,7 +142,11 @@ const TenantContext = {
         if (profile?.tenant_id) {
           const { data: tenant } = await db
             .from('tenants')
-            .select('id, slug, display_name, branding, plan')
+            // Store-contact S3: the four contact columns (written by Settings ▸
+            // Store contact) ride on this read, so pages and prints cost no extra
+            // request. Needs docs/sql/2026-11-10-store-contact.sql on the
+            // environment (applied on both): a missing column fails the read.
+            .select('id, slug, display_name, branding, plan, contact_phone, location, postal_address, website')
             .eq('id', profile.tenant_id)
             .single();
 
@@ -274,12 +278,30 @@ const Branding = {
       // `style="display:flex"`, and an inline style always outranks the UA
       // stylesheet's un-!important `[hidden]{display:none}` — `.hidden = true`
       // alone would silently fail to hide it.
+      const hide = el => { el.hidden = true; el.style.display = 'none'; };
       if (!Tier.isPaid(tenant)) {
-        document.querySelectorAll('[data-paid-only]').forEach(el => {
-          el.hidden = true;
-          el.style.display = 'none';
-        });
+        document.querySelectorAll('[data-paid-only]').forEach(hide);
       }
+
+      // Store contact (store-contact plan S3). [data-tenant-phone],
+      // [data-tenant-town] and [data-tenant-website] take the shop's own value;
+      // with no value (free plan, or the field left blank) the element is
+      // hidden, and so is any [data-contact-requires="phone|town|website"]
+      // wrapper that holds its separator. The default markup stays Ray & Judy's
+      // text so the founding shop paints with no flash, like [data-tenant-name],
+      // but it is never kept for a shop whose value is empty.
+      const contact = {
+        phone:   StoreContact.phone(tenant),
+        town:    StoreContact.town(tenant),
+        website: StoreContact.website(tenant),
+      };
+      Object.keys(contact).forEach(k => {
+        const v = contact[k];
+        document.querySelectorAll(`[data-tenant-${k}]`).forEach(el => { if (v) el.textContent = v; else hide(el); });
+        if (!v) document.querySelectorAll(`[data-contact-requires="${k}"]`).forEach(hide);
+      });
+      const tel = StoreContact.telHref(contact.phone);
+      if (tel) document.querySelectorAll('a[data-tenant-phone-link]').forEach(a => { a.href = tel; });
     } catch (err) { console.warn('Branding.apply failed; rendering defaults', err); }
   },
   _dim(hex) {                                   // #RRGGBB → rgba(r,g,b,0.15)
@@ -308,6 +330,40 @@ const Tier = {
   },
 };
 window.Tier = Tier;
+
+// ── Store contact (store-contact plan S3, 2026-12-08) ────────
+// The shop's own phone, street address, town and website, written by
+// Settings ▸ Store contact (admin_set_store_contact) and carried on the tenant
+// row TenantContext already reads. Paid shops only, like every identity line
+// (F72): a free shop, an unresolved tenant and the anon path (which never
+// selects these columns) all read ''. An empty value means "drop the line",
+// never "fall back": before S3 these spots carried Ray & Judy's own details.
+const StoreContact = {
+  _field(tenant, key) {
+    if (!Tier.isPaid(tenant)) return '';
+    const v = tenant ? tenant[key] : '';
+    return typeof v === 'string' ? v.trim() : '';
+  },
+  phone(tenant)   { return this._field(tenant, 'contact_phone'); },
+  address(tenant) { return this._field(tenant, 'postal_address'); },
+  town(tenant)    { return this._field(tenant, 'location'); },
+  website(tenant) { return this._field(tenant, 'website'); },
+  // tel: target for a phone as typed: its digits, keeping a leading +.
+  telHref(phone) {
+    const s = String(phone || '').trim();
+    const digits = s.replace(/[^0-9]/g, '');
+    return digits ? 'tel:' + (s.startsWith('+') ? '+' : '') + digits : '';
+  },
+  // The phone for an HTML string: escaped, with its spaces made
+  // non-breaking so "(973) 586-9182" never splits across two lines.
+  phoneHtml(tenant) { return escapeHtml(this.phone(tenant)).replace(/ /g, '&nbsp;'); },
+  // A value inside a CSS `content: "..."` string (the print @page footers):
+  // \ and " escaped, < written as \3c so it cannot close the print <style>.
+  cssString(s) {
+    return String(s || '').replace(/[\\"]/g, '\\$&').replace(/</g, '\\3c ').replace(/[\r\n]+/g, ' ');
+  },
+};
+window.StoreContact = StoreContact;
 
 // ============================================================================
 // QR — thin wrapper over vendor/qrcode-generator.js (Kazuhiko Arase, MIT;
@@ -2744,7 +2800,7 @@ const WelcomeModal = {
         <div class="welcome-modal-logo">PULL<span>LIST</span></div>
         <h2>Welcome to PULLLIST</h2>
         <p>
-          Each month, ${Tier.isPaid(TenantContext.current()) ? "Ray &amp; Judy's Book Stop" : (TenantContext.current().display_name || 'the shop')} loads the latest catalog from our distributors.
+          Each month, ${escapeHtml(TenantContext.current().display_name) || 'the shop'} loads the latest catalog from our distributors.
           Browse the Catalog, reserve what you want, and we'll order it specifically for you.
           Watch the <strong>order deadline</strong> at the top of the Catalog page — that's your
           cutoff to lock in picks for the month. Use <strong>Subscriptions</strong> to
@@ -2952,10 +3008,23 @@ function escapeHtml(str) {
 // catalog.html:470 and :1342, admin.html:5408 and :5815,
 // subscriptions.html:472 and :849. settings.html needs the same test, and
 // docs/admin-settings-catalog-visibility.md § 1.4 forbids adding an eighth,
-// so this is the one definition new code calls. The seven existing copies are
-// deliberately NOT migrated here: they sit on customer-facing reserve paths,
-// and rewriting them is a refactor with its own regression surface rather than
-// part of this feature. Migrating them is the follow-on.
+// so this is the one definition new code calls.
+// (Superseded text, kept visible: "The seven existing copies are deliberately
+// NOT migrated here: they sit on customer-facing reserve paths, and rewriting
+// them is a refactor with its own regression surface rather than part of this
+// feature. Migrating them is the follow-on." Done 2026-12-03, branch
+// agent/p16: the five JavaScript copies that equal this helper on every input
+// now call it (catalog.html isStandardCover and the subscribe-button gate,
+// subscriptions.html isStandardCover, admin.html's two variantNote tests).
+// The rest of the seven are not JavaScript tests at all: they are PostgREST
+// .or() filter strings that run in the database and cannot call this function
+// (Catalog.fetch's hideVariants branch here, catalog.html's id pass,
+// subscriptions.html's series search, mylist.html's first-issues query). They
+// spell the same rule as
+// 'variant_type.is.null,variant_type.eq.Standard,variant_type.eq.Primary Title'
+// and must be changed together with this helper if the rule ever changes.
+// (One difference to know about: an empty-string variant_type is standard
+// here but matches none of those three filter clauses; staging holds none.))
 //
 // NULL, 'Standard' (Lunar) and 'Primary Title' (PRH) are standard covers;
 // everything else is a variant.

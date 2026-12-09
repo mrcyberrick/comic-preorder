@@ -222,6 +222,82 @@ button { cursor: pointer; font-family: var(--font-body); }
   color: var(--accent);
 }
 
+/* F178: the desktop row fits between the phone layout (640px and below) and
+   810px. Measured on deployed staging with the row's right edge held inside the
+   bar's own 24px padding, it ran off the right edge from 641px up to 687px
+   (customer, 10-char name), 711 (customer, 29-char name), 784 (admin, 10-char
+   name) and 808px (admin, 29-char name). Past the edge Sign Out could not be
+   clicked, and the page scrolled sideways by up to 24px. Above that the row only
+   fits because the name and the Sign Out button wrap onto two lines, which this
+   does not touch. CSS only: the nav markup is shared by eight pages and a hash
+   check guards it. Nothing here applies at 640px and below (the phone drawer) or
+   above 810px, and a customer sees none of it above 720px.
+   1. The tight row, for EVERYONE at 641-720px and for an ADMIN only at
+      721-810px (a customer's row fits there unchanged, so a customer keeps
+      "Welcome,"): the word "Welcome," is dropped (the name, still the link to My
+      Account, and Sign Out stay), link padding and gaps tighten, Sign Out never
+      wraps, and the user block may shrink: the name is cut with an ellipsis only
+      as far as the row needs, so a short name shows whole and a long one gives
+      way first. "Welcome," is a bare text node with no element of its own, so its
+      span goes to font-size 0 and the link, which carries its own rem size, puts
+      the name back. The text stays in the markup and the page.
+      How an admin's row is told apart: every page's markup starts #nav-admin with
+      style="display:none" and initNav() in app.js sets it to display: block for
+      an admin, so "#nav-admin without 'none' in its style" means the Admin group
+      is showing. The test sits inside :where(), which adds no specificity (so
+      both copies of the rules weigh the same as the base rules they follow) and
+      is forgiving: a browser without :has() drops only the admin copy, and an
+      admin there gets the pre-F178 row above 720px. If initNav() stops using an
+      inline display to show the group, change this selector with it.
+   2. 641-720px: an admin's row (four links, the Admin group, the name and Sign
+      Out) still needs about 700px at normal type size, so type and logo go down a
+      step here as well. Measured: padding alone fits an admin from 700px.
+   All blocks sit AFTER the base .nav-user and .btn-logout rules on purpose (same
+   specificity, so the later rule wins). The Admin panel's own links
+   (.nav-links .nav-group-menu a) carry more specificity and keep their padding. */
+@media (min-width: 641px) and (max-width: 720px) {
+  .nav-inner { gap: 12px; }
+  .nav-links { gap: 2px; }
+  .nav-links a, .nav-group-btn { padding-left: 8px; padding-right: 8px; }
+  .nav-user { gap: 8px; min-width: 0; }
+  .nav-user > span { display: flex; min-width: 0; font-size: 0; }
+  .nav-user-link {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.82rem;
+  }
+  .btn-logout { flex-shrink: 0; white-space: nowrap; padding-left: 10px; padding-right: 10px; }
+}
+@media (min-width: 721px) and (max-width: 810px) {
+  :where(#main-nav:has(#nav-admin:not([style*="none"]))) .nav-inner { gap: 12px; }
+  :where(#main-nav:has(#nav-admin:not([style*="none"]))) .nav-links { gap: 2px; }
+  :where(#main-nav:has(#nav-admin:not([style*="none"]))) .nav-links a,
+  :where(#main-nav:has(#nav-admin:not([style*="none"]))) .nav-group-btn { padding-left: 8px; padding-right: 8px; }
+  :where(#main-nav:has(#nav-admin:not([style*="none"]))) .nav-user { gap: 8px; min-width: 0; }
+  :where(#main-nav:has(#nav-admin:not([style*="none"]))) .nav-user > span { display: flex; min-width: 0; font-size: 0; }
+  :where(#main-nav:has(#nav-admin:not([style*="none"]))) .nav-user-link {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.82rem;
+  }
+  :where(#main-nav:has(#nav-admin:not([style*="none"]))) .btn-logout { flex-shrink: 0; white-space: nowrap; padding-left: 10px; padding-right: 10px; }
+}
+@media (min-width: 641px) and (max-width: 720px) {
+  .nav-inner { gap: 10px; }
+  .nav-logo { font-size: 1.35rem; }
+  .nav-links { gap: 0; }
+  .nav-links a, .nav-group-btn { padding-left: 6px; padding-right: 6px; font-size: 0.78rem; }
+  .nav-user { gap: 6px; font-size: 0.78rem; }
+  .nav-user-link { font-size: 0.78rem; }
+  .btn-logout { padding-left: 8px; padding-right: 8px; font-size: 0.74rem; }
+}
+
 /* ── Page Header ───────────────────────────────────────────── */
 .page-header {
   padding: 40px 0 28px;
