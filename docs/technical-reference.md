@@ -393,6 +393,8 @@ since 2026-06-19. See § 13 F92.)*
 | `contact_email` | text | YES | — |
 | `contact_phone` | text | YES | — |
 | `location` | text | YES | — |
+| `postal_address` | text | YES | — |
+| `website` | text | YES | — |
 | `plan` | text | NO | `'free'` |
 | `branding` | jsonb | YES | `'{}'::jsonb` |
 | `settings` | jsonb | YES | `'{}'::jsonb` |
@@ -420,6 +422,13 @@ since 2026-06-19. See § 13 F92.)*
   Delivered to anon via `resolve_tenant_by_slug` (4-col) and to authed users via
   the `TenantContext` profile branch. `settings` jsonb remains reserved /
   never exposed (no client render path; never returned by the RPC).
+- **Store contact (2026-11-10 S1, `docs/sql/2026-11-10-store-contact.sql`, applied on both environments):**
+  `postal_address` and `website` were added, and `contact_phone`, `postal_address`, `location` (the town)
+  and `website` are written by the admin-only RPC `admin_set_store_contact()` from Settings ▸ Store contact
+  (blank stores NULL). *(Added to this document 2026-12-08; the two columns had been live since 2026-11-10
+  with no entry here.)* **Since S3 (staging 2026-12-08, not on production) `TenantContext`'s profile-branch
+  select reads all four**, so a missing column would fail that read; `StoreContact` (`app.js`) shows them for
+  a `plan = 'pro'` shop only. Plan: `docs/store-contact-and-colors.md`.
 - No INSERT or DELETE RLS policy: tenant creation is service-role-only.
   Authenticated users can SELECT only their own tenant; admins can UPDATE
   their own tenant.
