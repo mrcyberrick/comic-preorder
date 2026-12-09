@@ -660,16 +660,6 @@
           <p id="sc-plan-line">&nbsp;</p>
         </div>
 
-        <!-- Narrowed at S3 of docs/store-contact-and-colors.md (2026-12-08): pages and prints now
-             read these fields; emails do not until S2 (PR #198) reaches this environment. REMOVE
-             this note then, or it becomes a stale claim, the way the catalog filters'
-             "not applied yet" warning was. -->
-        <div class="set-notice set-notice-info" id="sc-rollout-note" style="margin:14px 18px 0">
-          <svg width="15" height="15" fill="none" stroke="var(--text-secondary)" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/></svg>
-          <span><strong id="sc-rollout-head">Pages and printed sheets use these details.</strong>
-          <span id="sc-rollout-body">Your emails switch to them in the next update; until then they keep
-          showing the details built into the app.</span> <span id="sc-rollout-free"></span></span>
-        </div>
         <div class="set-notice set-notice-warn" id="sc-load-error" style="display:none;margin:14px 18px 0">
           <svg width="15" height="15" fill="none" stroke="var(--warning)" stroke-width="2" viewBox="0 0 24 24"><path d="M12 9v5M12 17h.01"/><path d="M12 3 2 20h20L12 3z"/></svg>
           <span><strong>The contact details could not be read,</strong> so saving is turned off rather than
@@ -1636,12 +1626,6 @@
     el('sc-plan-line').textContent = scPaid
       ? 'Branded plan: your phone, address, town and website all show to customers.'
       : 'Free plan: customers see your store name only. The street address is used for the monthly catalog email.';
-    // A free shop's pages show none of these (F72), so only the email half applies to it.
-    if (!scPaid) {
-      el('sc-rollout-head').textContent = 'Saved now, used in the next update.';
-      el('sc-rollout-body').textContent = '';
-      el('sc-rollout-free').textContent = 'The monthly catalog email already uses the Town as your address.';
-    }
 
     try {
       const row = await scRead();
