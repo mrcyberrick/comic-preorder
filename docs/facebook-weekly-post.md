@@ -820,8 +820,9 @@ access until 2027-02-09"; spotlight AMAZING SPIDER-MAN #1005 | CAPTAIN AMERICA #
 814 KB; `Posted: https://www.facebook.com/1786816593453288/posts/1831148785686735`; the cache record was saved under that
 key, so a rerun this week posts nothing. **Rick reports the post is visible to the public**, which closes the visibility
 problem open since 2026-11-11: publishing the app was the fix, and the token survived it. His words do not say how he
-checked (signed out, or from another account). **Still not established:** whether the four old hidden posts (Nov 4, 11,
-18, 25) were deleted, and whether the Dec 2 post became public on Publish. **Nothing else is owed:** automatic posting
+checked (signed out, or from another account). **Later the same day, Rick: "Cleanup done"**, i.e. the four old hidden
+app posts (Nov 4, 11, 18, 25) are deleted (his report; the Page was not read here). **Still not established:** whether the
+Dec 2 post became public on Publish. **Nothing else is owed:** automatic posting
 continues every Tuesday after the newsletter; the token's data access ends Tue 2027-02-09 and the renewal reminder is set
 for Tue 2027-02-02. The newsletter cron's start delay keeps growing (about 19.5 h on 12-02, about 8 h on 12-08); it delays
 the post but does not stop it.
