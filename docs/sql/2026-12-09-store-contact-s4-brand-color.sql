@@ -1,4 +1,8 @@
--- STATUS: staging=APPLIED 2026-12-09 | prod=PENDING
+-- STATUS: staging=APPLIED 2026-12-09 | prod=APPLIED 2026-12-10
+--         PRODUCTION: run by Rick; recorded 2026-12-10. His report: the STEP 1 verdict started
+--         'OK' (the row was not pasted). Checked from outside the same day with the public key:
+--         admin_set_brand_color exists and refuses a signed-out caller (401, 42501), and the
+--         signed-out lookup serves comicstore no color. STEP 2 not recorded as run.
 --         STAGING: applied by Rick 2026-12-09. STEP 0 first showed the recorded body, anon and
 --         authenticated grants, no admin_set_brand_color. STEP 1 verdict as pasted: 'OK - color
 --         function ready (signed-in only), lookup strips color and logo from free shops';
