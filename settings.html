@@ -117,6 +117,9 @@
     }
     .set-pub-row { min-height: 44px; cursor: pointer; border-bottom: 1px solid #222; }
     .set-pub-row.is-on { background: rgba(232,50,28,0.06); }
+    @supports (color: color-mix(in srgb, red 50%, transparent)) {
+      .set-pub-row.is-on { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+    }
     .set-pub-name { font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .set-pub-row.is-on .set-pub-name { font-weight: 600; }
     .set-pub-row:not(.is-on) .set-pub-name { color: var(--text-secondary); }
@@ -160,6 +163,25 @@
     /* A disabled field must LOOK disabled. Until the Subscribe banner's link label could be greyed
        out (no link chosen), nothing on this page disabled a .set-input, so it had no such style. */
     .set-input:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* Branding ▸ Store color. The preview box carries its own --accent
+       variables (BrandColor.set), so it shows the color being picked rather than
+       the saved one, using the real button and page header classes. */
+    .set-color-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px 20px; padding: 14px 18px; }
+    .set-color-inputs { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .set-color-pick {
+      width: 48px; height: 40px; padding: 3px; flex-shrink: 0; cursor: pointer;
+      background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius);
+    }
+    .set-color-pick:disabled { opacity: 0.5; cursor: not-allowed; }
+    .set-color-inputs input.set-input { width: 112px; }
+    .set-color-preview { min-width: 0; }
+    .set-color-preview .page-header { margin: 0 0 12px; padding: 16px 18px 14px; }
+    .set-color-preview .page-header h1 { font-size: 1.6rem; margin-bottom: 4px; }
+    .set-color-preview .page-header p { font-size: 0.78rem; color: var(--text-secondary); }
+    .set-color-sample { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .set-color-link { color: var(--accent); font-size: 0.85rem; text-decoration: underline; text-underline-offset: 2px; }
+    @media (max-width: 640px) { .set-color-body { grid-template-columns: minmax(0, 1fr); } }
 
     /* Branding ▸ Page banner. The preview frame reuses the REAL header
        classes (.page-header--banner + .brand-banner from style.css), so what is
@@ -521,6 +543,49 @@
         </p>
       </div>
 
+      <!-- Store color: docs/store-contact-and-colors.md S4. Its own Save,
+           written only through admin_set_brand_color(). -->
+      <section class="set-panel" id="color-panel">
+        <div class="set-panel-head">
+          <h3>Store color</h3>
+          <p>One accent color for buttons, links and highlights, on your pages and your sign-in page. Everything else stays the same, and emails keep their usual colors.</p>
+        </div>
+
+        <div class="set-color-body">
+          <div>
+            <label class="set-field-label" for="bc-hex" style="display:block;font-size:0.8rem;font-weight:600;margin-bottom:6px">Accent color</label>
+            <div class="set-color-inputs">
+              <input type="color" id="bc-pick" class="set-color-pick" value="#e8321c" aria-label="Pick a color">
+              <input type="text" id="bc-hex" class="set-input" maxlength="7" autocomplete="off" spellcheck="false" placeholder="#e8321c">
+              <button class="btn btn-secondary btn-sm" id="bc-platform" type="button">Use the platform color</button>
+            </div>
+            <div class="set-url-hint" id="bc-hint" aria-live="polite"></div>
+          </div>
+          <div class="set-color-preview" id="bc-preview" aria-label="Preview of the color">
+            <div class="page-header page-header--banner">
+              <h1>Monthly Catalog</h1>
+              <p>Browse and reserve your comics</p>
+            </div>
+            <div class="set-color-sample">
+              <button type="button" class="btn btn-primary btn-sm" id="bc-prev-button" tabindex="-1">Reserve</button>
+              <span class="set-color-link" id="bc-prev-link">See your pull list</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="set-notice set-notice-lock" id="bc-tier-note" style="display:none;margin:0 18px 14px">
+          <svg width="15" height="15" fill="none" stroke="var(--text-secondary)" stroke-width="2" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+          <span><strong style="color:var(--text-primary)">Store colors are part of the Branded plan.</strong>
+          This store is on the free plan, so customers see the platform color.</span>
+        </div>
+
+        <div class="set-banner-actions">
+          <span class="set-banner-status" id="bc-status">Loading…</span>
+          <button class="btn btn-secondary btn-sm" id="bc-discard" type="button">Discard</button>
+          <button class="btn btn-primary btn-sm" id="bc-save" type="button">Save color</button>
+        </div>
+      </section>
+
       <section class="set-panel" id="banner-panel">
         <div class="set-panel-head">
           <h3>Page banner</h3>
@@ -660,16 +725,6 @@
           <p id="sc-plan-line">&nbsp;</p>
         </div>
 
-        <!-- Narrowed at S3 of docs/store-contact-and-colors.md (2026-12-08): pages and prints now
-             read these fields; emails do not until S2 (PR #198) reaches this environment. REMOVE
-             this note then, or it becomes a stale claim, the way the catalog filters'
-             "not applied yet" warning was. -->
-        <div class="set-notice set-notice-info" id="sc-rollout-note" style="margin:14px 18px 0">
-          <svg width="15" height="15" fill="none" stroke="var(--text-secondary)" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/></svg>
-          <span><strong id="sc-rollout-head">Pages and printed sheets use these details.</strong>
-          <span id="sc-rollout-body">Your emails switch to them in the next update; until then they keep
-          showing the details built into the app.</span> <span id="sc-rollout-free"></span></span>
-        </div>
         <div class="set-notice set-notice-warn" id="sc-load-error" style="display:none;margin:14px 18px 0">
           <svg width="15" height="15" fill="none" stroke="var(--warning)" stroke-width="2" viewBox="0 0 24 24"><path d="M12 9v5M12 17h.01"/><path d="M12 3 2 20h20L12 3z"/></svg>
           <span><strong>The contact details could not be read,</strong> so saving is turned off rather than
@@ -1163,6 +1218,114 @@
     toast('Catalog visibility saved');
   });
 
+  // ══ Branding ▸ Store color ═════════════════════════════════
+  // docs/store-contact-and-colors.md S4: tenants.branding.primary_color, written
+  // ONLY through admin_set_brand_color() (never a whole-row tenants UPDATE).
+  // The readability floor, the hover shade and the CSS variables all come from
+  // BrandColor in app.js, the same code that paints a customer's page.
+  // The text field is the source of truth: empty means the platform color.
+  // Wrapped as a whole for the same reason as Store contact below: a failure
+  // here must not stop the page before its reveal.
+  try {
+    const bcTenant = TenantContext.current();
+    const bcPaid   = Tier.isPaid(bcTenant);
+    const bcStored = branding => {
+      const c = branding && branding.primary_color;
+      return BrandColor.isHex(c) ? c.toLowerCase() : '';
+    };
+    // A free shop's stored color is never shown anywhere, so the panel shows
+    // the platform color, which is what its customers see.
+    let bcSaved = bcPaid ? bcStored(bcTenant.branding) : '';
+
+    const bcValue = () => el('bc-hex').value.trim().toLowerCase();
+
+    function bcRender() {
+      const v = bcValue();
+      const problem = v ? BrandColor.problem(v) : '';
+      const shown = BrandColor.isHex(v) ? v : '';
+      BrandColor.set(el('bc-preview'), shown || null);
+      el('bc-pick').value = shown || BrandColor.PLATFORM.accent;
+
+      const hint = el('bc-hint');
+      hint.className = 'set-url-hint' + (problem ? ' is-bad' : (v ? ' is-ok' : ''));
+      hint.textContent = problem || (v ? 'Easy to read.' : 'Using the platform color.');
+
+      const dirty = bcPaid && v !== bcSaved;
+      el('bc-save').disabled = !dirty || !!problem;
+      el('bc-discard').disabled = !dirty;
+      el('bc-platform').disabled = !bcPaid || !v;
+      el('bc-status').textContent = dirty
+        ? (problem ? 'Pick a readable color to save' : 'Unsaved changes')
+        : (bcSaved ? 'Customers see your color, ' + bcSaved : 'Customers see the platform color');
+    }
+
+    if (!bcPaid) {
+      // Disabled, not hidden, so the option and the reason are both visible.
+      el('bc-pick').disabled = true;
+      el('bc-hex').disabled = true;
+      el('bc-tier-note').style.display = 'flex';
+    }
+
+    el('bc-pick').addEventListener('input', () => { el('bc-hex').value = el('bc-pick').value; bcRender(); });
+    el('bc-hex').addEventListener('input', bcRender);
+    el('bc-platform').addEventListener('click', () => { el('bc-hex').value = ''; bcRender(); });
+    el('bc-discard').addEventListener('click', () => {
+      el('bc-hex').value = bcSaved;
+      bcRender();
+      toast('Changes discarded');
+    });
+
+    el('bc-save').addEventListener('click', async () => {
+      const btn = el('bc-save');
+      const orig = btn.textContent;
+      const v = bcValue();
+      if (!bcPaid || (v && BrandColor.problem(v))) return;
+      btn.disabled = true;
+      btn.textContent = 'Saving…';
+      const { error } = await db.rpc('admin_set_brand_color', { p_hex: v || null });
+      if (error) {
+        console.error('brand color save failed', error);
+        toast('Could not save — ' + (error.message || 'unknown error'), 'error');
+        btn.textContent = orig;
+        bcRender();
+        return;
+      }
+      // Read back rather than trust the call, as Store contact does.
+      const { data, error: readError } = await db.from('tenants')
+        .select('branding').eq('id', bcTenant.id).maybeSingle();
+      btn.textContent = orig;
+      if (readError || !data) {
+        console.warn('brand color read-back failed', readError);
+        bcSaved = v;
+        bcRender();
+        toast('Saved, but the color could not be read back. Reload the page to check it.', 'error');
+        return;
+      }
+      bcSaved = bcStored(data.branding);
+      bcTenant.branding = data.branding;
+      // Wear it on this page straight away.
+      if (bcSaved) BrandColor.set(document.documentElement, bcSaved);
+      else BrandColor.clear(document.documentElement);
+      el('bc-hex').value = bcSaved;
+      bcRender();
+      if (bcSaved !== v) {
+        toast('The stored color reads back differently from what you picked. Reload the page and check it.', 'error');
+        return;
+      }
+      toast(bcSaved ? 'Store color saved' : 'Now using the platform color');
+    });
+
+    el('bc-hex').value = bcSaved;
+    bcRender();
+  } catch (err) {
+    console.error('Store color panel failed to start', err);
+    try {
+      el('bc-save').disabled = true;
+      el('bc-discard').disabled = true;
+      el('bc-status').textContent = 'The color panel could not start. Reload the page.';
+    } catch (_) { /* the panel markup itself is missing; nothing to disable */ }
+  }
+
   // ══ Branding ▸ Page banner ═════════════════════════════════
   // A separate setting from the catalog filters above (app_settings.page_banner),
   // with its own Save, so neither can write the other. The shape, the URL rule,
@@ -1636,12 +1799,6 @@
     el('sc-plan-line').textContent = scPaid
       ? 'Branded plan: your phone, address, town and website all show to customers.'
       : 'Free plan: customers see your store name only. The street address is used for the monthly catalog email.';
-    // A free shop's pages show none of these (F72), so only the email half applies to it.
-    if (!scPaid) {
-      el('sc-rollout-head').textContent = 'Saved now, used in the next update.';
-      el('sc-rollout-body').textContent = '';
-      el('sc-rollout-free').textContent = 'The monthly catalog email already uses the Town as your address.';
-    }
 
     try {
       const row = await scRead();

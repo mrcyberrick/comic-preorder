@@ -4787,7 +4787,7 @@ There is no undo in the app.`);
       inviteResult.style.display    = 'block';
       inviteResult.style.background = 'rgba(230,57,70,0.12)';
       inviteResult.style.border     = '1px solid rgba(230,57,70,0.3)';
-      inviteResult.style.color      = 'var(--accent)';
+      inviteResult.style.color      = 'var(--danger)';
       inviteResult.innerHTML =
         `✗ Failed to send invite<br>
          <span style="color:var(--text-muted)">${escapeHtml(err.message)}</span>`;
@@ -4847,7 +4847,7 @@ There is no undo in the app.`);
       editAcctResult.style.display    = 'block';
       editAcctResult.style.background = 'rgba(230,57,70,0.12)';
       editAcctResult.style.border     = '1px solid rgba(230,57,70,0.3)';
-      editAcctResult.style.color      = 'var(--accent)';
+      editAcctResult.style.color      = 'var(--danger)';
       editAcctResult.textContent      = `Could not save: ${error.message}`;
       editAcctSaveBtn.disabled    = false;
       editAcctSaveBtn.textContent = 'Save';
@@ -4894,7 +4894,7 @@ There is no undo in the app.`);
     el.style.display    = 'block';
     el.style.background = bad ? 'rgba(230,57,70,0.12)' : warn ? 'rgba(245,158,11,0.12)' : 'rgba(74,222,128,0.10)';
     el.style.border     = bad ? '1px solid rgba(230,57,70,0.3)' : warn ? '1px solid rgba(245,158,11,0.35)' : '1px solid rgba(74,222,128,0.3)';
-    el.style.color      = bad ? 'var(--accent)' : warn ? 'var(--warning)' : 'var(--success, #4ade80)';
+    el.style.color      = bad ? 'var(--danger)' : warn ? 'var(--warning)' : 'var(--success, #4ade80)';
     el.textContent      = text;
   }
 

@@ -239,6 +239,61 @@ const TenantContext = {
 // Expose on window for debugging and for HTML pages to await
 window.TenantContext = TenantContext;
 
+// ── Store accent color (store-contact plan S4) ───────────────
+// The one color a shop can change: the CSS variables it drives, and the
+// readability floor Settings enforces before saving one. The floor is a WCAG
+// contrast of at least 3:1 against white (button text) AND against the card
+// background (where the accent is used as text). Platform red passes both
+// (4.28 and 4.15).
+const BrandColor = {
+  PLATFORM: { accent: '#e8321c', hover: '#ff4a30', dim: 'rgba(232,50,28,0.15)' },  // style.css :root
+  CARD: '#181818',                                                                 // style.css --bg-card
+  FLOOR: 3,
+  isHex(v) { return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v); },
+  _rgb(hex) { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; },
+  contrast(a, b) {                                    // WCAG 2.x ratio, 1 to 21
+    const lum = hex => {
+      const [r, g, bl] = this._rgb(hex).map(c => {
+        const s = c / 255;
+        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+    };
+    const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  },
+  // Why this value cannot be saved, or '' if it can. A color cannot be both too
+  // light and too dark, so one reason is enough.
+  problem(hex) {
+    if (!this.isHex(hex)) return 'Enter a color as # and six characters (0-9, A-F), such as #1d72d8.';
+    const shown = r => (Math.floor(r * 100) / 100).toFixed(2);   // never rounds 2.999 up to 3.00
+    const onWhite = this.contrast(hex, '#ffffff');
+    if (onWhite < this.FLOOR) {
+      return `Too light: white button text would be hard to read on it (${shown(onWhite)}:1, needs 3:1). Pick a darker shade.`;
+    }
+    const onCard = this.contrast(hex, this.CARD);
+    if (onCard < this.FLOOR) {
+      return `Too dark: it would be hard to see on the dark background (${shown(onCard)}:1, needs 3:1). Pick a lighter shade.`;
+    }
+    return '';
+  },
+  hover(hex) {                                        // the color, 15% of the way to white
+    return '#' + this._rgb(hex).map(c => Math.round(c + (255 - c) * 0.15).toString(16).padStart(2, '0')).join('');
+  },
+  dim(hex) { return `rgba(${this._rgb(hex).join(',')},0.15)`; },
+  // Sets the accent variables on an element: the page root, or the Settings
+  // preview box. A null hex sets the platform values explicitly, which the
+  // preview needs when the page around it is already wearing a custom color.
+  set(el, hex) {
+    const v = hex ? { accent: hex, hover: this.hover(hex), dim: this.dim(hex) } : this.PLATFORM;
+    el.style.setProperty('--accent', v.accent);
+    el.style.setProperty('--accent-hover', v.hover);
+    el.style.setProperty('--accent-dim', v.dim);
+  },
+  clear(el) { ['--accent', '--accent-hover', '--accent-dim'].forEach(p => el.style.removeProperty(p)); },
+};
+window.BrandColor = BrandColor;
+
 // ── Per-Tenant Branding ───────────────────────────────────────
 // Override layer: applies branding keys present in tenant.branding.
 // Absent/empty branding → zero DOM/CSS mutation → founding renders identically to today.
@@ -246,13 +301,24 @@ const Branding = {
   apply(tenant) {
     try {
       const b = (tenant && tenant.branding) || {};
+      // Sets style.display, not just the `hidden` attribute/property: at least
+      // one target (index.html's tenant-logo block) carries its own inline
+      // `style="display:flex"`, and an inline style always outranks the UA
+      // stylesheet's un-!important `[hidden]{display:none}` — `.hidden = true`
+      // alone would silently fail to hide it.
+      const hide = el => { el.hidden = true; el.style.display = 'none'; };
+
+      // The shop's own look, its color and logo, belongs to the paid plan
+      // (store-contact S4, D2 and D4). Signed out, the tenant comes from
+      // resolve_tenant_by_slug, which carries no `plan` and has already
+      // stripped a free shop's color and logo, so what arrives is applied as
+      // received. Signed in, the whole of branding is readable, so the plan is
+      // checked here.
+      const ownLook = !!tenant && (tenant.plan === undefined || Tier.isPaid(tenant));
 
       // Brand color → override --accent (+ derived hover/dim). Absent ⇒ keep default.
-      if (b.primary_color && /^#[0-9a-fA-F]{6}$/.test(b.primary_color)) {
-        const root = document.documentElement;
-        root.style.setProperty('--accent', b.primary_color);
-        root.style.setProperty('--accent-hover', b.primary_color);
-        root.style.setProperty('--accent-dim', this._dim(b.primary_color));
+      if (ownLook && BrandColor.isHex(b.primary_color)) {
+        BrandColor.set(document.documentElement, b.primary_color);
       }
 
       // Display name → fill [data-tenant-name] text. Absent ⇒ keep default.
@@ -262,23 +328,34 @@ const Branding = {
       }
 
       // Logo → swap [data-tenant-logo] img src. Absent ⇒ keep default markup.
-      if (b.logo_url) {
-        document.querySelectorAll('img[data-tenant-logo]').forEach(img => { img.src = b.logo_url; });
+      const logo = ownLook ? b.logo_url : null;
+      if (logo) {
+        document.querySelectorAll('img[data-tenant-logo]').forEach(img => {
+          img.src = logo;
+          if (name) img.alt = name;
+        });
       }
+      // The sign-in page's logo block. Its built-in image is the founding shop's
+      // own logo (that shop stores no logo_url), so the block shows for that
+      // shop and for a shop whose stored logo just replaced the image, and is
+      // removed for everyone else: never another shop's logo. The image starts
+      // invisible (space held) so nobody sees it before this decides.
+      const founding = !!(tenant && FOUNDING_TENANT && tenant.slug === FOUNDING_TENANT.slug);
+      document.querySelectorAll('[data-tenant-logo-block]').forEach(block => {
+        if (ownLook && (logo || founding)) {
+          block.querySelectorAll('img[data-tenant-logo]').forEach(img => { img.style.visibility = ''; });
+        } else {
+          hide(block);
+        }
+      });
 
       // Paid-only identity chrome (F72). A free tenant shows its NAME (a trust
-      // signal) but never a phone number, street address, locality or custom
-      // logo — those are the paid tier's identity. Marked up inline so the
-      // founding tenant renders byte-identically and an unresolved tenant
-      // hides rather than leaks.
+      // signal) but never a phone number, street address or locality — those are
+      // the paid tier's identity. Marked up inline so the founding tenant
+      // renders byte-identically and an unresolved tenant hides rather than
+      // leaks.
       // NB: this also hides on the anon path, where `plan` is never selected —
       // that is the fail-closed direction (hide identity, never show the wrong shop's).
-      // Sets style.display, not just the `hidden` attribute/property: at least
-      // one target (index.html's tenant-logo wrapper) carries its own inline
-      // `style="display:flex"`, and an inline style always outranks the UA
-      // stylesheet's un-!important `[hidden]{display:none}` — `.hidden = true`
-      // alone would silently fail to hide it.
-      const hide = el => { el.hidden = true; el.style.display = 'none'; };
       if (!Tier.isPaid(tenant)) {
         document.querySelectorAll('[data-paid-only]').forEach(hide);
       }
@@ -303,10 +380,6 @@ const Branding = {
       const tel = StoreContact.telHref(contact.phone);
       if (tel) document.querySelectorAll('a[data-tenant-phone-link]').forEach(a => { a.href = tel; });
     } catch (err) { console.warn('Branding.apply failed; rendering defaults', err); }
-  },
-  _dim(hex) {                                   // #RRGGBB → rgba(r,g,b,0.15)
-    const n = parseInt(hex.slice(1), 16);
-    return `rgba(${(n>>16)&255},${(n>>8)&255},${n&255},0.15)`;
   },
 };
 window.Branding = Branding;
