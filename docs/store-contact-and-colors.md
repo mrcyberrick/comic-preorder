@@ -1,6 +1,6 @@
 # Store contact details and store colors in Settings
 
-**STATUS:** IN PROGRESS — S1 DONE on both environments (staging 2026-11-10 `330af30`; production 2026-11-10, PR #185, merge `cd264bd`); production data fill NOT confirmed (a 2026-12-08 production read was refused by the session's permission check); **S2 MERGED INTO `staging` 2026-12-09 (PR #198, rebased onto the F184 merge, PR #195), the eight mail functions NOT deployed anywhere** (record under § 3 S2); **S3 ON STAGING 2026-12-08 (`64cded6`), NOT promoted**; S4 NOT STARTED · staging=2026-11-10 (S1), 2026-12-08 (S3), 2026-12-09 (S2 source only) · prod=2026-11-10 (S1) · PR=#185 (S1), #198 (S2) · findings=— (no ID consumed by S1, S2 or S3; CLAUDE.md holds the next free ID). *(Read "S2 BUILT as draft PR #198, NOT merged" until 2026-12-09; before that "... S2, S3, S4 NOT STARTED" until S3 reached staging, and "NOT STARTED ... next is S0" until the S1 promotion.)*
+**STATUS:** IN PROGRESS — S1 DONE on both environments (staging 2026-11-10 `330af30`; production 2026-11-10, PR #185, merge `cd264bd`); production data fill NOT confirmed (a 2026-12-08 production read was refused by the session's permission check); **S2 MERGED INTO `staging` 2026-12-09 (PR #198, rebased onto the F184 merge, PR #195) and ON `main` the same day (promotion PR #205), as SOURCE ONLY, and then DEPLOYED to staging and production the same day (2026-12-09, `verify_jwt` unchanged, artifacts hash-equal to `main`, first real send on production pending)**; **S3 PROMOTED TO PRODUCTION 2026-12-09 (PR #205; staging `64cded6`), served bytes verified byte-identical to `main` on both hostnames, the write-smoke and a look at one production footer and print reported done by Rick 2026-12-09 (his word, no details; not observed here)**; **S4 MERGED INTO `staging` 2026-12-09 (PR #206; staging `147d319`), full suite on the deployed bytes 171 passed, 1 skipped, 0 failed, S4 browser checks 77/77; NOT promoted, and its SQL is applied on staging only (record in § 3 S4)** *(read "S4 BUILT ... as draft PR #206, NOT merged, NOT deployed" until the merge later that day, and "S4 NOT STARTED" before that)* · staging=2026-11-10 (S1), 2026-12-08 (S3), 2026-12-09 (S2 source only; S4) · prod=2026-11-10 (S1), 2026-12-09 (S3 web; S2 source only) · PR=#185 (S1), #198 (S2), #205 (S3 promotion), #206 (S4) · findings=— (no ID consumed by S1, S2 or S3; CLAUDE.md holds the next free ID). *(Read "S2 BUILT as draft PR #198, NOT merged" until 2026-12-09; before that "... S2, S3, S4 NOT STARTED" until S3 reached staging, and "NOT STARTED ... next is S0" until the S1 promotion.)*
 
 Replaces the Settings rail's **Email Templates "Soon"** entry. Since F72 G-F (2026-11-07) every
 email already uses each shop's own name, so there is no template left to unblock. What is missing
@@ -431,6 +431,49 @@ depend on S2 (PR #198); they can promote in either order once the fill is done.
 - Decorative hardcoded reds (§ 1.3) become `--accent` mixes inside `@supports (color: color-mix(…))`
   with the red as fallback (the `var()` trap recorded at PR #167); danger reds stay red.
 - **Data:** clear `comicstore`'s `#00FF00` (D2), or keep it if D2 changes.
+
+**S4 BUILT ON BRANCH `agent/t12-s4` 2026-12-09 (draft PR #206; NOT merged, NOT deployed).**
+
+- **SQL** `docs/sql/2026-12-09-store-contact-s4-brand-color.sql`: applied on **staging** by Rick after his STEP 0
+  read matched the S0 Q3 body (verdict OK; 3 free shops had something to strip). **Production PENDING.** STEP 2
+  (clearing `comicstore`'s `#00FF00`) is separate, commented out, and not run.
+- **Client:** `BrandColor` (floor, hover shade, CSS variables) and the new color / logo rule in
+  `Branding.apply()` (`app.js`); the Store color panel in Settings ▸ Branding; the § 1.3 decorative reds as
+  `--accent` mixes inside `@supports` (`style.css`, `mylist.html`, `settings.html`; the invite box's tint moved
+  from `index.html`'s inline style to `style.css`); the stale `#sc-rollout-note` removed (its own commit).
+  The § 1.3 line numbers were re-resolved against the plan-date files; all eight spots matched.
+- **The logo, a detail the plan did not cover:** `rjbookstop` stores **no** `logo_url`; its logo is the image built
+  into the sign-in page. So that image shows for the founding shop only (matched on `FOUNDING_TENANT.slug`),
+  and any other shop shows a logo only if one is stored. No data change needed.
+- **Verified.** `node --test "test/*.test.mjs"` 61/61, the 10 new ones in `test/brand-color.test.mjs` all failing
+  against the old `app.js`. Local harness `playwright/store-color-s4-verify.mjs` (local-only; throwaway paid and
+  free shops, deleted and re-read each run) **66/66 on the working tree and on the branch preview**; on the old
+  code 17 fail (no picker, stale notice present, a free shop's color applied signed in, tints stay red, no
+  founding logo). Layout shift, old → new: Settings 0.0032 → 0.0032; free shop sign-in (phone) 0.0934 → 0.0934;
+  founding sign-in lower (phone 0.108 → 0.055 locally, 0.028 on the preview) because its logo no longer
+  appears and then vanishes. **Full Playwright suite, 2026-12-09: 170 passed, 1 skipped, 0 failed, 30.9 min**,
+  against deployed staging (the OLD pages with the NEW SQL), except spec 12, which serves the local tree
+  and so ran this branch's sign-in page.
+- **Playwright fixtures (the S0 note's question): yes, one test asserts a FREE shop's color applies.**
+  `09-promo-banner` "renders correctly with a custom tenant accent color" writes `#123456` to the run's
+  synthetic shop, which `createTestTenant` creates with no plan (so `free`), and expects a signed-in customer
+  to see it. ~~**It will fail once S4 is on staging. Not edited.** Proposed: set that shop to `pro` for that one
+  test (restore in `finally`) and add the converse, that `free` shows platform red.~~ **CHANGED 2026-12-09
+  (Rick: "Yes, do both"), local suite only:** that test now makes the shop `pro` for its own run, and a new
+  test asserts a free shop shows platform red. Spec 09 is 6/6 on the branch preview. On staging before the
+  merge the new free-shop test fails (the old pages ignore the plan), 5 others pass. `08-branding-unit` is
+  unaffected (it passes no plan, the signed-out path). `pw-2d3c4d60` / `pw-fc2e3fc7` are leftover shops no
+  spec reads.
+- **Danger and error styles pinned red, 2026-12-09 (`91cc770`, Rick: "Yes, do both").** ~~Observed, not
+  changed, not filed:~~ some were drawn with the accent, so a shop's color repainted them. They now use
+  `--danger` / `--danger-dim` (`style.css`), which a shop's color never changes: `.btn-danger`,
+  `.toast.error`, `.mode-dot.dot-alert`, the two shipment-upload error styles (`arrivals.html`), the three
+  error messages in `admin.html`, and the "invite link has expired" line (`index.html`). Brand styling,
+  including the order-window-closed notices, still follows the accent. Harness section G: 10 new checks, all
+  failing on the commit before; **77/77 on the working tree and on the branch preview**. Layout shift is
+  unaffected (the free shop's phone sign-in page reads 0.074 to 0.120 run to run on both old and new code).
+- **Not verified:** WebKit or a real phone; a real DNS `<slug>.pulllist.app` page with a custom color (the
+  harness answers that hostname itself, F145); production.
 
 ---
 
