@@ -7219,7 +7219,19 @@ reasoning — only the disposition changed, not the diagnosis.
 - **Also corrected:** § 6.5 named only `import-staging.js` as the caller; `import.js` calls it the same way.
 - **Related:** **F90** (90-day retention erases adoption history), **F179**, **F131** (one operator runs every import).
 
-Next free finding ID: **F187**.
+#### F187 — The import writes Lunar's "cancelled" placeholder date (1/1/1901) into the catalog as a real in-store date
+
+- **Filed 2026-12-11. OPEN (filed, not fixed).** **Severity: Medium, latent.** Seen only on unreserved rows so far, where it does no harm; on a reserved row it would close the customer's reservation for a book that will never come.
+- **What was seen** (Rick's production Run B, 2026-12-11, a same-month refresh of the 2026-12 catalog): the import's F136 list printed three unreserved Lunar variants moving **2027-02-24 to 1901-01-01**: `1226AC0580`, `1226AC0581`, `1226AC0582` (ARCHIES SPRING SPECTACULAR #1 (ONE SHOT) CVR D, E, F). In `Lunar_Product_Data_1226.csv` these are the only 3 of 1,316 rows with a pre-2000 date: In-Store `1/1/1901`, FOC `1/1/1900`, order-form note "Cancelled by publisher", title ending "Cancelled". That is Lunar's "no date" placeholder for a title it no longer sells (`docs/import-sop.md` § Run C, "Cancelled titles").
+- **What the code does** (read 2026-12-11, scripts repo `main` `1e7a5aa`): `parseDate()` (`import.js` 141-150, `import-staging.js` 140-149) turns any `M/D/YYYY` into an ISO date with no range check, and the Lunar normaliser uses it for `foc_date` and `on_sale_date` (`import.js` 282-283; PRH 320-321). The upsert then writes 1901-01-01 over the stored date. **`check-dates.js` has treated any date before 2000 as "no date" since scripts `8e2dae9` (2026-10-11, `PLACEHOLDER_BEFORE`, `check-dates.js` 272-274); that guard was never added to the import.**
+- **Why a reserved row would be harmed** (read from the code, not tested). The import's own console list ("In-store-date changes on N reserved title(s) — corrected by this import") would print the move to 1901-01-01, but nothing stops it. Step 9 then runs in the same import: 1901-01-01 is more than 14 days past, so `auto_fulfill_past_on_sale()` closes the reservation whatever the shipment evidence (§ 6, F155 S3(a)), and the pre-flight stamps `arrival_outcome = 'unknown'` (staff-only, F163), so the customer is not told it is cancelled. And because `check-dates.js` ignores placeholder dates, the weekly recheck never puts the old date back; its `⛔ CANCELLED` report is the only route to "Didn't arrive" / "Rejected by supplier", and it can run only after the import has already closed the row.
+- **Today's three rows.** Unreserved, so no customer is affected. With FOC 1900-01-01 (already past), the default catalog rule ("FOC earlier than today") should hide them from customers; inferred, not read.
+- **Not measured.** How many production `catalog` rows already hold a pre-2000 date, and whether any reservation sits on one (a read-only production query was refused by the session's permission check and not worked around). Whether PRH files ever carry such placeholders (its parser shares `parseDate()`).
+- **Fix direction (nothing decided).** Give the import the same rule as `check-dates.js`: a date before 2000 is "no date". Options: keep the stored date for that field (closest to the recheck's behaviour), or store NULL; and list reserved titles that hit it, as the recheck's `⛔` section does, so they go to Order Follow-Up rather than being closed. Same change in `import.js` and `import-staging.js`, with a unit test in each. A one-off read of existing pre-2000 rows (and any reservations on them) should come first.
+- **Found** 2026-12-11 in the same paste as the shipment-upload soak's Friday 2 (`docs/self-service-shipment-upload.md` § 10); filed at Rick's request ("file the placeholder").
+- **Related:** **F155** (the 14-day hold), **F115** / **F163** (arrival truth and what the customer sees), **F136** (the unreserved date-change list that showed it), **F165** (withdrawal detection; a cancelled title is not marked withdrawn).
+
+Next free finding ID: **F188**.
 
 ---
 
