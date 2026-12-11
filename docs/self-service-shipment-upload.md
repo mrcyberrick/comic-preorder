@@ -1,6 +1,6 @@
 # Self-service weekly shipment upload (F131, first slice)
 
-**STATUS:** IN PROGRESS · **S1 DONE ON STAGING 2026-12-01** (`import-shipment`, preview only; V1-V4 green; this repo `f0282b1`, scripts `main` `1e7a5aa`) · **S2 BUILT, VERIFIED ON STAGING AND PROMOTED TO PRODUCTION 2026-12-01** (the read-only dialog, `arrivals.html` `0a32268`; V9 green; PR #194 merge `4950c13`; the `import-shipment` function deployed to production the same day); **V10 soak RUNNING: Friday 1 (2026-12-04) GREEN** (PRH matched on the day; Lunar matched on a re-preview of the loaded files, 2026-12-06, "all 107 already loaded, unchanged"; § 10 "V10 Friday 1"); **Friday 2 is 2026-12-11**; S3-S5 not started · staging=2026-12-01 (S1, S2) · prod=2026-12-01 (S1 function, S2 dialog; preview only) · plan written 2026-12-01 · D1-D8 answered 2026-12-01 (§ 4, all at the recommended defaults) · no SQL applied · findings=F131 (advances; stays open)
+**STATUS:** IN PROGRESS · **S1 DONE ON STAGING 2026-12-01** (`import-shipment`, preview only; V1-V4 green; this repo `f0282b1`, scripts `main` `1e7a5aa`) · **S2 BUILT, VERIFIED ON STAGING AND PROMOTED TO PRODUCTION 2026-12-01** (the read-only dialog, `arrivals.html` `0a32268`; V9 green; PR #194 merge `4950c13`; the `import-shipment` function deployed to production the same day); **V10 soak COMPLETE, GREEN 2026-12-11** (Friday 1, 2026-12-04: PRH matched on the day, Lunar on a re-preview of the loaded files, 2026-12-06, "all 107 already loaded, unchanged"; Friday 2, 2026-12-11: both distributors matched on every fact, previewed before the load; § 10 "V10 Friday 1" and "V10 Friday 2"); S3-S5 not started (they may be promoted once their own staging gates are green) · staging=2026-12-01 (S1, S2) · prod=2026-12-01 (S1 function, S2 dialog; preview only) · plan written 2026-12-01 · D1-D8 answered 2026-12-01 (§ 4, all at the recommended defaults) · no SQL applied · findings=F131 (advances; stays open)
 
 Owner finding: `docs/technical-reference.md` § 13 **F131** (catalog import is a single-operator dependency). This plan is
 the **first slice** named there on 2026-10-14 (`docs/weekly-newsletter-architecture.md` § 4 D9): a store admin loads the
@@ -344,7 +344,7 @@ A session is done only when every box in its list is ticked (CLAUDE.md § Defini
 - [x] V9 green (screenshots at 1350 and 390 px inspected; F166 layout-shift harness unchanged; full suite green on the deployed bytes, read from its own summary line).
 - [x] Promoted by Rick's `/promote-prod`; the function deployed to production from a worktree of `origin/main`, `verify_jwt` read before and after, artifact hash equal. *(2026-12-01: PR #194; the function did not exist on production before, so "before" was a 404; after, OFF by behaviour; hash `07e55d5019712cc0` equal. § 10.)*
 - [x] Soak reminders set with `/schedule-gate` for the two Fridays. *(2026-12-01, § 10.)*
-- [ ] V10 green (Rick's two comparisons recorded in § 10). *(Friday 1, 2026-12-04: green; Lunar via a re-preview on 2026-12-06. Friday 2 open.)*
+- [x] V10 green (Rick's two comparisons recorded in § 10). *(Friday 1, 2026-12-04: green; Lunar via a re-preview on 2026-12-06. Friday 2, 2026-12-11: green on every fact, previewed before the load.)*
 
 **S3**
 - [ ] The SQL file under `docs/sql/` with a STATUS line and a VERDICT query; applied on staging by Rick; grants read service_role only.
@@ -699,3 +699,50 @@ place at that moment. Inference, not checked; the guard failed closed.
   record; 125 were due to auto-fulfil and 124 were, so F155's 14-day hold kept it open and it stays on Order Follow-Up.
 - The stale Step 4b line ("until check-dates.js gains the candidate report (S2)") printed again; the scripts are frozen
   for the soak.
+
+### V10 Friday 2 (2026-12-11): both distributors match on every fact; V10 is GREEN
+
+Rick previewed the week's two files in the production dialog **before** running Run B (the preview read "116 books will
+be loaded", none already loaded), then ran `node .\import.js` with the 2026-12 catalog files and both shipment files, and
+pasted both. Unlike Friday 1's first try, the preview and the CLI read the same files, before anything was loaded.
+
+| What | Preview (dialog) | CLI (`import.js`) |
+|---|---|---|
+| Lunar file | shipment 924328, 60 lines, 4 free promos left out | Format B, 60 rows, shipment 924328 (4 promos filtered) |
+| PRH file | delivery 0076484239, 56 lines | Format A, 56 rows, delivery 0076484239, shipped 2026-12-11 |
+| Books to load | 116 (56 PRH, 60 Lunar) | `Upserting 116 shipment rows (56 PRH ..., 60 Lunar ...)`, 116 upserted |
+| Not matched to the catalog | none shown | PRH 56/56, Lunar 60/60 matched, no `Unmatched` line |
+| On-sale date | Wed, Dec 16 | 2026-12-16 |
+| Copies | 330 | not printed |
+
+**Result: they agree on every fact both report.** No repeated lines (60 + 56 = 116 on both sides), so the "can differ by
+the repeated lines" allowance was not needed.
+
+**The 330 copies, checked against the files, not the database.** The import script's own `normalizeShipment` (scripts
+`main` `1e7a5aa`) on the same two files gives 60 Lunar rows with 139 copies and 56 PRH rows with 191 copies, all on
+2026-12-16: 330. **A read of the stored rows was refused by the session's permission check and not worked around**, so
+that the database holds 330 copies on 2026-12-16 is inferred from the upsert line, not read.
+
+**V10 is green:** Friday 1 (2026-12-04, PRH on the day, Lunar on the 12-06 re-preview, "all 107 already loaded,
+unchanged") and Friday 2 (above). The S2 completion box is ticked. S3 to S5 may be promoted once their own staging gates
+(V5-V8) are green; none has started.
+
+**The arrivals-email deadline was met:** loaded Friday, the preview's deadline was Tue 2026-12-15 10:00 AM ET.
+
+**Seen in the same paste, not part of V10:**
+- **The import writes Lunar's "cancelled" placeholder date into the catalog.** Three unreserved December variants
+  (`1226AC0580`-`0582`, ARCHIES SPRING SPECTACULAR #1 CVR D, E, F) moved 2027-02-24 to **1901-01-01**: the December Lunar
+  file lists them with In-Store 1/1/1901, FOC 1/1/1900 and the note "Cancelled by publisher" (the only 3 such rows of
+  1,316). `check-dates.js` has ignored any date before 2000 since scripts `8e2dae9` (2026-10-11; `import-sop.md` § Run C
+  "Cancelled titles"), but `import.js` has no such guard (no match for a placeholder check in it). Unreserved today, so no
+  customer sees a change (an FOC of 1900 is past, so the default catalog rule hides them; inferred, not read). **Not yet
+  filed; raised with Rick.** The case that matters is a reserved title: the import would write 1901-01-01 and, since
+  that is more than 14 days past, Step 9 would close the reservation in the same run with nothing showing it arrived
+  (read from the code, not tested).
+- `n` was answered to the catalog email, so no weekly reminder went out this week (Friday 1 records Rick's intent that
+  the weekly run sends one), and `notify-customers`' first live send since F184's deploy (2026-12-09) is still ahead.
+- Three titles with no shipment record are past on-sale and held by F155's 14 days (Auto-fulfilled 0): TMNT Holiday
+  Special RI 25 and Starship Godzilla #3 RI 10 (PRH, on sale 12-09), and IRON MAN #12 CVR D (12-02, first seen Friday 1).
+- Same-month refresh: 6 reserved and 9 unreserved in-store-date changes (D4's weekly re-upsert, as on 12-02); 8 incoming
+  items already exist under another catalog month; subscriptions 75, 30 already reserved, 0 to insert; 68 old
+  `usage_events` purged; the stale Step 4b line printed again.
