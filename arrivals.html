@@ -437,6 +437,12 @@
       padding: 12px 20px; border-top: 1px solid var(--border);
     }
     .ship-foot p { flex: 1 1 15rem; font-size: 0.82rem; color: var(--text-secondary); }
+    /* Several short paragraphs (the confirm step) in one block that wraps like one. */
+    .ship-foot-msg { flex: 1 1 15rem; font-size: 0.82rem; color: var(--text-secondary); }
+    .ship-foot-msg p { flex: none; margin: 0; }
+    .ship-foot-msg p + p { margin-top: 4px; }
+    .ship-foot-msg .is-warn { color: var(--warning); }
+    .ship-foot-msg .is-error { color: #ff8070; }
     .ship-drop {
       display: flex; flex-direction: column; align-items: center; gap: 10px;
       padding: 28px 16px; text-align: center; cursor: pointer;
@@ -456,6 +462,9 @@
     }
     .ship-file.is-ok  { border-left-color: var(--success); }
     .ship-file.is-bad { border-left-color: var(--danger); }
+    /* A file whose every line is already loaded: allowed, but worth a second look. */
+    .ship-file.is-loaded { border-left-color: var(--warning); }
+    .ship-file-note { font-size: 0.8rem; color: var(--warning); margin-top: 2px; }
     /* A real basis, not `flex: 1`, so a long file name wraps the row (F167). */
     .ship-file-main { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
     .ship-file-name { font-family: monospace; font-size: 0.8rem; }
@@ -1157,13 +1166,25 @@
     document.getElementById('print-store-body').innerHTML = html;
   }
 
-  // ── Import shipment (F131 first slice) — PREVIEW ONLY ─────
-  // docs/self-service-shipment-upload.md § 3.1 steps 1-3 and § 3.4. Built here
-  // and only here, so none of it exists for a customer or an impersonating
-  // admin: runStoreManagerView() is the only caller. The import-shipment Edge
-  // Function only reads; this page writes nothing and renders no Apply button.
+  // ── Import shipment (F131 first slice) ─────────────────────
+  // docs/self-service-shipment-upload.md § 3.1 and § 3.4. Built here and only
+  // here, so none of it exists for a customer or an impersonating admin:
+  // runStoreManagerView() is the only caller.
+  //
+  // This page never writes a shipment row itself. It sends the files to the
+  // import-shipment Edge Function, which previews them and, for an apply, checks
+  // the plan hash the preview returned before it writes anything.
+  //
+  // THE APPLY BUTTON EXISTS ONLY WHEN THE PREVIEW ANSWER SAYS `apply_available:
+  // true`. A function without the apply mode (production runs one until the
+  // cutover) never sends that field, so this page, which can reach production
+  // ahead of its function, shows no way to write there.
+  //
   // File names and titles come from uploaded files: textContent only.
-  function setupShipmentImport(toolbar) {
+  //
+  // onApplied(dates) is called once an apply has saved; the caller shows the
+  // week that was loaded.
+  function setupShipmentImport(toolbar, onApplied) {
     const MAX_FILE_BYTES = 2 * 1024 * 1024;
 
     const openBtn = document.createElement('button');
@@ -1181,7 +1202,7 @@
       <div class="ship-head">
         <div>
           <h2 id="ship-title">Import shipment</h2>
-          <p>Nothing is saved.</p>
+          <p id="ship-sub">Nothing is saved.</p>
         </div>
         <button type="button" class="btn btn-ghost btn-sm" data-ship="close">Close</button>
       </div>
@@ -1195,21 +1216,28 @@
         <div id="ship-files"></div>
         <div class="ship-preview" id="ship-preview" aria-live="polite"></div>
       </div>
-      <div class="ship-foot">
-        <p>Preview only. Load this week with the import script as usual.</p>
-        <button type="button" class="btn btn-secondary btn-sm" data-ship="reset" hidden>Start over</button>
-      </div>`;
+      <div class="ship-foot" id="ship-foot"></div>`;
     document.body.appendChild(dlg);
 
-    const drop     = dlg.querySelector('.ship-drop');
-    const input    = dlg.querySelector('#ship-input');
-    const filesEl  = dlg.querySelector('#ship-files');
+    const drop      = dlg.querySelector('.ship-drop');
+    const input     = dlg.querySelector('#ship-input');
+    const filesEl   = dlg.querySelector('#ship-files');
     const previewEl = dlg.querySelector('#ship-preview');
-    const resetBtn = dlg.querySelector('[data-ship="reset"]');
+    const subEl     = dlg.querySelector('#ship-sub');
+    const footEl    = dlg.querySelector('#ship-foot');
+    const closeBtn  = dlg.querySelector('[data-ship="close"]');
+
+    const resetBtn = document.createElement('button');
+    resetBtn.type = 'button';
+    resetBtn.className = 'btn btn-secondary btn-sm';
+    resetBtn.dataset.ship = 'reset';
+    resetBtn.textContent = 'Start over';
 
     let files   = [];     // { name, file, text, problem, report }
-    let status  = 'idle'; // idle | reading | done | error
-    let result  = null;   // the function's answer
+    // idle | reading | done | error | confirm | applying | applied | apply-error
+    let status  = 'idle';
+    let result  = null;   // the preview's answer
+    let applied = null;   // the apply's answer
     let failure = '';
     let run     = 0;      // the newest request wins; closing cancels
 
@@ -1227,12 +1255,17 @@
     const named = (r) => `${r.title || '(no title)'} · ${r.item_code || r.upc || ''}`;
 
     // The Tuesday arrivals email is sent at 15:00 UTC for that Monday-Sunday
-    // week: say when that is on this viewer's clock.
+    // week: when is that for the week an on-sale date falls in?
+    function emailSendTime(dateStr) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const [my, mm, md] = DateUtils.weekRange(new Date(y, m - 1, d)).start.split('-').map(Number);
+      return new Date(Date.UTC(my, mm - 1, md + 1, 15, 0));
+    }
+
+    // Say when that is on this viewer's clock.
     function arrivalsEmailNote(dates) {
       if (!dates.length) return '';
-      const [y, m, d] = dates[0].split('-').map(Number);
-      const [my, mm, md] = DateUtils.weekRange(new Date(y, m - 1, d)).start.split('-').map(Number);
-      const send = new Date(Date.UTC(my, mm - 1, md + 1, 15, 0));
+      const send = emailSendTime(dates[0]);
       const when = send.toLocaleString('en-US', {
         weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
       });
@@ -1241,11 +1274,26 @@
         : `That week's arrivals email was due ${when}. A shipment loaded now will not be in it.`;
     }
 
+    // The same fact, worded for the confirm step and the result. Empty when
+    // every week in the upload still has its email ahead of it. A load that
+    // spans weeks is judged week by week, so a partly late upload says which.
+    function noEmailSentence(dates) {
+      const late = dates.filter(dt => Date.now() >= emailSendTime(dt).getTime());
+      if (!late.length) return '';
+      if (late.length === dates.length) return 'Customers will not get an arrivals email for these books this week.';
+      return `Customers will not get an arrivals email for the books on sale ${late.map(day).join(' and ')}: that week's email has already gone.`;
+    }
+
+    // Once a load is being confirmed or has run, the file list is a record, not
+    // something to edit: no Remove, no new files, no Start over.
+    const locked = () => ['confirm', 'applying', 'applied', 'apply-error'].includes(status);
+
     function renderFiles() {
       filesEl.replaceChildren(...files.map((f, i) => {
         const r = f.report;
         const problem = f.problem || r?.problem?.message || '';
-        const row = el('div', 'ship-file' + (problem ? ' is-bad' : r ? ' is-ok' : ''));
+        const loadedAlready = !problem && r?.already_loaded === true && status !== 'applied';
+        const row = el('div', 'ship-file' + (problem ? ' is-bad' : loadedAlready ? ' is-loaded' : r ? ' is-ok' : ''));
 
         const main = el('div', 'ship-file-main');
         main.append(el('div', 'ship-file-name', f.name));
@@ -1261,6 +1309,15 @@
         }
         if (problem) main.append(el('div', 'ship-file-problem', problem));
         else if (status === 'reading') main.append(el('div', 'ship-file-meta', 'Reading…'));
+        else if (loadedAlready) {
+          // Every line is already in the database with the same quantity. Loading
+          // it is allowed (it changes nothing), but it is most often last week's file.
+          const n = r.rows - r.without_date;
+          const note = el('div', 'ship-file-note',
+            `All ${n} ${n === 1 ? 'line is' : 'lines are'} already loaded. Is this last week's file?`);
+          note.dataset.note = 'already-loaded';
+          main.append(note);
+        }
         row.append(main);
 
         if (r && !problem) {
@@ -1268,12 +1325,14 @@
           count.append(el('b', '', String(r.rows)), el('span', '', r.rows === 1 ? 'line' : 'lines'));
           row.append(count);
         }
-        const remove = el('button', 'btn btn-ghost btn-sm', 'Remove');
-        remove.type = 'button';
-        remove.dataset.ship = 'remove';
-        remove.dataset.index = String(i);
-        remove.setAttribute('aria-label', `Remove ${f.name}`);
-        row.append(remove);
+        if (!locked()) {
+          const remove = el('button', 'btn btn-ghost btn-sm', 'Remove');
+          remove.type = 'button';
+          remove.dataset.ship = 'remove';
+          remove.dataset.index = String(i);
+          remove.setAttribute('aria-label', `Remove ${f.name}`);
+          row.append(remove);
+        }
         return row;
       }));
     }
@@ -1299,12 +1358,27 @@
       return row;
     }
 
+    // Books that add or change something. A line already loaded with the same
+    // quantity is not "loaded" by loading it again, so the headline leaves it out
+    // and says so (V12). With nothing already loaded this is simply every book.
+    const toLoadOf = (s) => s.rows - s.unchanged;
+
     function summaryNodes(s) {
       const nodes = [];
-      nodes.push(line(s.rows, `${s.rows === 1 ? 'book' : 'books'} will be loaded`, {
-        key: 'load',
-        note: `${s.prh.rows} PRH · ${s.lunar.rows} Lunar · ${plural(s.copies, 'copy', 'copies')} · on sale ${s.dates.map(day).join(' and ')}`,
-      }));
+      const onSale = s.dates.map(day).join(' and ');
+      if (!s.unchanged) {
+        nodes.push(line(s.rows, `${s.rows === 1 ? 'book' : 'books'} will be loaded`, {
+          key: 'load',
+          note: `${s.prh.rows} PRH · ${s.lunar.rows} Lunar · ${plural(s.copies, 'copy', 'copies')} · on sale ${onSale}`,
+        }));
+      } else {
+        const n = toLoadOf(s);
+        nodes.push(line(n, n === 0 ? 'nothing new to load' : `${n === 1 ? 'book' : 'books'} will be loaded`, {
+          key: 'load',
+          note: `${plural(s.rows, 'book', 'books')} in these files (${s.prh.rows} PRH · ${s.lunar.rows} Lunar · ` +
+                `${plural(s.copies, 'copy', 'copies')}), ${s.unchanged} already loaded · on sale ${onSale}`,
+        }));
+      }
       if (s.quantity_changes.length) {
         nodes.push(line(s.quantity_changes.length, 'already loaded, quantity changes', {
           key: 'changes', open: true, warn: true,
@@ -1347,6 +1421,39 @@
       return nodes;
     }
 
+    // What a successful apply saved, in the preview's own shape. Counts come from
+    // the database function's answer when it came back readable, else the plan's.
+    function resultNodes(out) {
+      const s = out.summary;
+      const r = out.result;
+      const nodes = [];
+      const written = r ? r.prh_upserted + r.lunar_inserted : s.rows;
+      nodes.push(line(written, `${written === 1 ? 'book' : 'books'} loaded`, {
+        key: 'loaded',
+        note: `${s.prh.rows} PRH · ${s.lunar.rows} Lunar · ${plural(s.copies, 'copy', 'copies')} · on sale ${s.dates.map(day).join(' and ')}`,
+      }));
+      if (s.lunar_replaced.length) {
+        const n = s.lunar_replaced.length;
+        nodes.push(line(n, `earlier Lunar ${n === 1 ? 'row' : 'rows'} removed`, {
+          key: 'removed', warn: true,
+          note: `Loaded for an on-sale date in these files, but not in them.`,
+          items: s.lunar_replaced.map(row => `${named(row)} · ${day(row.on_sale_date)}: ${plural(row.quantity, 'copy', 'copies')}`),
+        }));
+      }
+      if (s.unmatched.length) {
+        nodes.push(line(s.unmatched.length, 'not matched to the catalog', {
+          key: 'unmatched', note: 'They are loaded and show with the invoice title.',
+        }));
+      }
+      const late = noEmailSentence(r?.dates ?? s.dates);
+      if (late) {
+        const note = el('div', 'ship-note', late);
+        note.dataset.line = 'no-email';
+        nodes.push(note);
+      }
+      return nodes;
+    }
+
     function renderPreview() {
       const message = (text, error) => el('div', 'ship-note' + (error ? ' is-error' : ''), text);
       let nodes = [];
@@ -1359,6 +1466,10 @@
         retry.dataset.ship = 'retry';
         note.append(retry);
         nodes = [note];
+      } else if (status === 'applied' && applied) {
+        nodes = resultNodes(applied);
+      } else if (status === 'apply-error') {
+        nodes = [message(failure, true)];
       } else if (files.some(f => f.problem) || (result && !result.can_apply)) {
         nodes = [message('No preview while a file is marked red. Remove or replace it: the week’s files are read together.', true)];
       } else if (result?.summary) {
@@ -1367,18 +1478,103 @@
       previewEl.replaceChildren(...nodes);
     }
 
+    // True only for a preview that the function says it can apply. This is the
+    // one condition under which an Apply button is built at all.
+    const canLoad = () => status === 'done' && result?.apply_available === true &&
+                          result?.can_apply === true && !!result?.summary;
+
+    function renderHead() {
+      subEl.textContent = status === 'applied' ? 'Saved.'
+        : status === 'applying' ? 'Saving…'
+        : (status === 'done' || status === 'confirm') && result?.apply_available === true && result?.can_apply === true
+          ? 'Nothing is saved until you load the files.'
+        : 'Nothing is saved.';
+      closeBtn.disabled = status === 'applying';
+    }
+
+    function renderFoot() {
+      const msg = el('div', 'ship-foot-msg');
+      const para = (text, cls) => { const p = el('p', cls || '', text); msg.append(p); return p; };
+      const btn = (label, action, cls = 'btn-secondary') => {
+        const b = el('button', `btn ${cls} btn-sm`, label);
+        b.type = 'button';
+        b.dataset.ship = action;
+        return b;
+      };
+      const buttons = [];
+      const s = result?.summary;
+
+      if (status === 'applying') {
+        para('Saving the week…');
+      } else if (status === 'applied') {
+        para('Saved. The week behind this window now shows it.');
+        buttons.push(btn('Done', 'close', 'btn-primary'));
+      } else if (status === 'apply-error') {
+        para('Preview again to see what is loaded now.');
+        buttons.push(btn('Preview again', 'retry', 'btn-primary'));
+      } else if (status === 'confirm' && s) {
+        const n = toLoadOf(s);
+        para(n > 0
+          ? `Load ${plural(n, 'book', 'books')}${s.unchanged ? '' : ` (${plural(s.copies, 'copy', 'copies')})`} on sale ${s.dates.map(day).join(' and ')}?`
+          : 'Load these files again? Everything in them is already loaded, so nothing new will be added.');
+        if (s.lunar_replaced.length) {
+          const k = s.lunar_replaced.length;
+          para(`${plural(k, 'Lunar row', 'Lunar rows')} now loaded for ${k === 1 ? 'this date' : 'these dates'} will be removed.`, 'is-warn');
+        }
+        if (s.quantity_changes.length) {
+          para(`${plural(s.quantity_changes.length, 'book', 'books')} already loaded will change quantity.`);
+        }
+        const late = noEmailSentence(s.dates);
+        if (late) para(late, 'is-warn').dataset.line = 'no-email';
+        buttons.push(btn('Back', 'back'), btn('Yes, load', 'confirm', 'btn-primary'));
+      } else if (canLoad()) {
+        para('Nothing is saved until you load the files.');
+        const n = toLoadOf(s);
+        buttons.push(btn(n > 0 ? `Load ${plural(n, 'book', 'books')}` : 'Load anyway', 'apply', 'btn-primary'));
+      } else if (status === 'done' && result?.can_apply === true) {
+        // The function did not say it can apply (production's version 1, until
+        // the cutover): this page offers no way to write.
+        para('Preview only. Load this week with the import script as usual.');
+      } else if (status === 'idle') {
+        para('Add this week’s files to see what will change before anything is saved.');
+      } else {
+        para('Nothing is saved.');
+      }
+
+      const row = [msg];
+      if (files.length && !locked()) row.push(resetBtn);
+      footEl.replaceChildren(...row, ...buttons);
+    }
+
     function render() {
       drop.classList.toggle('is-compact', files.length > 0);
-      resetBtn.hidden = files.length === 0;
+      drop.hidden = locked();
+      renderHead();
       renderFiles();
       renderPreview();
+      renderFoot();
     }
 
     // Every change to the file list reads the whole set again: quantities are
     // summed across files, so one file's answer depends on the others.
+    // One place builds the request to the function, for preview and apply alike.
+    async function postToFunction(body) {
+      const { data: { session } } = await db.auth.getSession();
+      return fetch(`${SUPABASE_URL}/functions/v1/import-shipment`, {
+        method: 'POST',
+        headers: {
+          'Content-Type':  'application/json',
+          'Authorization': `Bearer ${session?.access_token || ''}`,
+          'apikey':        SUPABASE_ANON_KEY,
+        },
+        body: JSON.stringify(body),
+      });
+    }
+
     async function refresh() {
       const mine = ++run;
       result = null;
+      applied = null;
       failure = '';
       files.forEach(f => { f.report = null; });
       if (!files.length || files.some(f => f.problem)) {
@@ -1395,22 +1591,13 @@
           }
           return { name: f.name, text: f.text };
         }));
-        const { data: { session } } = await db.auth.getSession();
-        if (mine !== run) return;
         let resp;
         try {
-          resp = await fetch(`${SUPABASE_URL}/functions/v1/import-shipment`, {
-            method: 'POST',
-            headers: {
-              'Content-Type':  'application/json',
-              'Authorization': `Bearer ${session?.access_token || ''}`,
-              'apikey':        SUPABASE_ANON_KEY,
-            },
-            body: JSON.stringify({ mode: 'preview', files: payload }),
-          });
+          resp = await postToFunction({ mode: 'preview', files: payload });
         } catch {
           throw new Error('Could not reach the server.');
         }
+        if (mine !== run) return;
         const body = await resp.json().catch(() => ({}));
         if (mine !== run) return;
         if (!resp.ok || !Array.isArray(body.files)) {
@@ -1427,7 +1614,53 @@
       render();
     }
 
+    // The write. It sends the SAME text the preview was made from, with the
+    // plan hash the preview returned; the function refuses (409) if what is
+    // loaded has changed since. Not cancelled by closing: once sent, its answer
+    // still reloads the week.
+    async function doApply() {
+      if (status !== 'confirm' || !result?.plan_hash) return;
+      const hash = result.plan_hash;
+      const payload = files.map(f => ({ name: f.name, text: f.text }));
+      status = 'applying';
+      failure = '';
+      render();
+      let out;
+      try {
+        let resp;
+        try {
+          resp = await postToFunction({ mode: 'apply', files: payload, plan_hash: hash });
+        } catch {
+          // No answer: the write may have landed, so do not say it did not.
+          throw new Error('Could not reach the server. Preview the files again to see what is loaded.');
+        }
+        const body = await resp.json().catch(() => ({}));
+        if (!resp.ok || body.applied !== true) {
+          throw new Error(body.error || `The load failed (HTTP ${resp.status}). Preview the files again to see what is loaded.`);
+        }
+        out = body;
+      } catch (err) {
+        failure = err.message || 'The load failed.';
+        status = 'apply-error';
+        render();
+        focusFoot();
+        return;
+      }
+      applied = out;
+      status = 'applied';
+      render();
+      focusFoot();
+      const dates = out.result?.dates?.length ? out.result.dates : out.summary.dates;
+      try { onApplied?.(dates); } catch { /* the saved week is on the page after a reload */ }
+    }
+
+    // Keyboard users land on the next thing to press.
+    function focusFoot() {
+      (footEl.querySelector('.btn-primary') || footEl.querySelector('button'))?.focus();
+    }
+
     function addFiles(list) {
+      if (locked()) return;
       const added = [...list];
       if (!added.length) return;
       for (const file of added) {
@@ -1450,15 +1683,27 @@
       dlg.querySelector('.ship-drop button').focus();
     });
     dlg.addEventListener('close', () => { reset(); openBtn.focus(); });
+    // Escape must not close the dialog while the week is being saved: the answer
+    // is what tells the admin whether it landed.
+    dlg.addEventListener('cancel', (e) => { if (status === 'applying') e.preventDefault(); });
 
     dlg.addEventListener('click', (e) => {
       const hit = e.target.closest('[data-ship]');
       if (!hit) return;
       const action = hit.dataset.ship;
+      if (status === 'applying') return;                       // nothing is clickable mid-save
       if (action === 'close') dlg.close();
+      else if (action === 'apply') {
+        if (canLoad()) { status = 'confirm'; render(); focusFoot(); }
+      }
+      else if (action === 'back') {
+        if (status === 'confirm') { status = 'done'; render(); focusFoot(); }
+      }
+      else if (action === 'confirm') doApply();
+      else if (locked() && action !== 'retry') return;         // the file list is a record now
       else if (action === 'choose') input.click();
       else if (action === 'reset') { reset(); dlg.querySelector('.ship-drop button').focus(); }
-      else if (action === 'retry') refresh();
+      else if (action === 'retry') { refresh(); }
       else if (action === 'remove') {
         files.splice(Number(hit.dataset.index), 1);
         refresh();
@@ -1482,7 +1727,7 @@
     dlg.addEventListener('drop', (e) => {
       e.preventDefault();
       drop.classList.remove('is-over');
-      addFiles(e.dataTransfer?.files || []);
+      addFiles(e.dataTransfer?.files || []);      // ignored while locked
     });
   }
 
@@ -1497,7 +1742,12 @@
     document.getElementById('btn-print').style.display = 'none';        // no personal print here
     btnStore.style.display = '';
     // Added to the still-hidden toolbar, so it arrives in the same frame (F166).
-    setupShipmentImport(document.getElementById('arrivals-toolbar'));
+    // After a successful load, show the week that was loaded (its earliest
+    // on-sale date), so the grid and "Not in shipment" show what landed.
+    setupShipmentImport(document.getElementById('arrivals-toolbar'), (dates) => {
+      const [y, m, d] = String(dates[0]).split('-').map(Number);
+      loadStoreWeek(new Date(y, m - 1, d));
+    });
     // The toolbar, week nav and reconciliation panel are NOT revealed here.
     // mountStage() reveals them in the same synchronous block as the first
     // render, so nothing arrives above #arrivals-container in a frame of its own
