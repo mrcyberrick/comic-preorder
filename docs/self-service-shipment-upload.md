@@ -296,6 +296,12 @@ catalog refresh and the re-check into one command. This plan's S3 to S5 do not d
    `usage_events` row `shipment_imported` attributed to the admin, metadata counts and invoice numbers only, no prices
    (check Analytics' staff toggle hides it; if it counts as customer activity, split it out at load like the promo
    banner events).
+   - **The Apply button renders only when the preview response carries `apply_available: true`** (added 2026-12-11).
+     Only a function with the apply mode returns it. Any unrelated `/promote-prod` merges all of `staging`, so
+     `arrivals.html` can reach production before S5; with this rule production's preview-only function (version 1)
+     shows no Apply button there. Test it: against a response without the field, no Apply button exists in the DOM.
+   - Deploy the function to **staging only**, `--no-verify-jwt`; read `verify_jwt` by behaviour after the deploy and
+     hash the downloaded artifact against the source (as in S1). Apply does **not** run Step 9 yet (that is S4).
 3. V5, V6, V7.
 4. **Two dialog additions (Rick, 2026-12-11: "I agree with the approach"), both in `arrivals.html` and the function's
    response, no new SQL:**
