@@ -1,6 +1,6 @@
 # Self-service weekly shipment upload (F131, first slice)
 
-**STATUS:** IN PROGRESS · **S1 DONE ON STAGING 2026-12-01** (`import-shipment`, preview only; V1-V4 green; this repo `f0282b1`, scripts `main` `1e7a5aa`) · **S2 BUILT, VERIFIED ON STAGING AND PROMOTED TO PRODUCTION 2026-12-01** (the read-only dialog, `arrivals.html` `0a32268`; V9 green; PR #194 merge `4950c13`; the `import-shipment` function deployed to production the same day); **V10 soak COMPLETE, GREEN 2026-12-11** (Friday 1, 2026-12-04: PRH matched on the day, Lunar on a re-preview of the loaded files, 2026-12-06, "all 107 already loaded, unchanged"; Friday 2, 2026-12-11: both distributors matched on every fact, previewed before the load; § 10 "V10 Friday 1" and "V10 Friday 2"); S3-S5 not started (they may be promoted once their own staging gates are green) · staging=2026-12-01 (S1, S2) · prod=2026-12-01 (S1 function, S2 dialog; preview only) · plan written 2026-12-01 · D1-D8 answered 2026-12-01 (§ 4, all at the recommended defaults) · no SQL applied · findings=F131 (advances; stays open)
+**STATUS:** IN PROGRESS · **S1 DONE ON STAGING 2026-12-01** (`import-shipment`, preview only; V1-V4 green; this repo `f0282b1`, scripts `main` `1e7a5aa`) · **S2 BUILT, VERIFIED ON STAGING AND PROMOTED TO PRODUCTION 2026-12-01** (the read-only dialog, `arrivals.html` `0a32268`; V9 green; PR #194 merge `4950c13`; the `import-shipment` function deployed to production the same day); **V10 soak COMPLETE, GREEN 2026-12-11** (Friday 1, 2026-12-04: PRH matched on the day, Lunar on a re-preview of the loaded files, 2026-12-06, "all 107 already loaded, unchanged"; Friday 2, 2026-12-11: both distributors matched on every fact, previewed before the load; § 10 "V10 Friday 1" and "V10 Friday 2"); S3-S5 not started (they may be promoted once their own staging gates are green; **S3 ready for a CLI session**, scope widened 2026-12-11 by two dialog additions and gate V12) · staging=2026-12-01 (S1, S2) · prod=2026-12-01 (S1 function, S2 dialog; preview only) · plan written 2026-12-01 · D1-D8 answered 2026-12-01 (§ 4, all at the recommended defaults) · no SQL applied · findings=F131 (advances; stays open)
 
 Owner finding: `docs/technical-reference.md` § 13 **F131** (catalog import is a single-operator dependency). This plan is
 the **first slice** named there on 2026-10-14 (`docs/weekly-newsletter-architecture.md` § 4 D9): a store admin loads the
@@ -256,6 +256,12 @@ normalizers):
 - Option left on the table, not built: go monthly after `check-dates.js` reports new current-month listings and corrects
   unreserved PRH dates for the current (live) month; the subscriber catch-up would still need its own schedule.
 
+**D4's follow-up is now planned (2026-12-11): `docs/weekly-catalog-step.md`.** Measured that day (F188): the weekly
+date re-check, not only the import, can put a date back. On 12-10 it moved six reserved titles earlier from two-week-old
+catalog copies in its folder; the 12-11 import moved them back. That plan keeps a weekly catalog run (this D4 stands),
+but makes one step the only writer of dates on existing rows, fixes which file wins, and merges the import's weekly
+catalog refresh and the re-check into one command. This plan's S3 to S5 do not depend on it.
+
 ---
 
 ## 5. Sessions (one concern each)
@@ -291,6 +297,17 @@ normalizers):
    (check Analytics' staff toggle hides it; if it counts as customer activity, split it out at load like the promo
    banner events).
 3. V5, V6, V7.
+4. **Two dialog additions (Rick, 2026-12-11: "I agree with the approach"), both in `arrivals.html` and the function's
+   response, no new SQL:**
+   - **A file that is all already loaded says so on its own row.** When every built row from one file matches an
+     existing row with the same quantity, that file's row reads "All N lines are already loaded. Is this last week's
+     file?" (Friday 1's mistake, § 10). Apply stays allowed (it changes nothing), but the headline must not count those
+     lines as "will be loaded" without saying so.
+   - **A load after that week's arrivals email has gone says so before and after Apply.** The preview already words
+     this ("That week's arrivals email was due …", S2 record). Carry the same sentence into the confirm step and the
+     result: "Customers will not get an arrivals email for these books this week." Offering the manual send is S4's
+     product call (§ 10, the 12-02 observation), not S3's.
+   - V12 (below) covers both.
 
 **S4. Step 9 on apply, on staging**
 1. § 3.5. V8.
@@ -320,6 +337,7 @@ normalizers):
 | V9 | UI: real browser at 1350 and 390 px, admin-only (a customer and an impersonating admin see no button), the arrivals admin view's layout shift unchanged, full Playwright suite green on the deployed bytes. | S2, S3 |
 | V10 | Production soak: two real Fridays, preview counts match the CLI's printed counts (Rick reads both). | after S2 |
 | V11 | First real write on production: rows read back; a `--no-write` CLI run of the same files plans no change. | S5 |
+| V12 | Dialog additions (S3 step 4): an already-loaded file shows "All N lines are already loaded" on its own row and the headline does not count it as new; with the clock past that week's Tuesday 15:00 UTC (a fixed time injected by the harness, never the real clock), the confirm step and the result both carry the no-email sentence. Each seen red against the S2 bytes first. | S3 |
 
 Teardown after every staging check: rows created by a check are deleted and re-read (0 left). Fixture invoices are never
 committed.
@@ -349,6 +367,7 @@ A session is done only when every box in its list is ticked (CLAUDE.md § Defini
 **S3**
 - [ ] The SQL file under `docs/sql/` with a STATUS line and a VERDICT query; applied on staging by Rick; grants read service_role only.
 - [ ] Apply mode and the Apply button on staging; V5, V6, V7 green.
+- [ ] The two dialog additions (S3 step 4) on staging; V12 green; full Playwright suite green on the deployed bytes (V9's rule), read from its own summary line.
 
 **S4**
 - [ ] Step 9 on apply; V8 green.

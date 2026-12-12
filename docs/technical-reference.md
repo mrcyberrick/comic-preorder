@@ -7231,7 +7231,20 @@ reasoning — only the disposition changed, not the diagnosis.
 - **Found** 2026-12-11 in the same paste as the shipment-upload soak's Friday 2 (`docs/self-service-shipment-upload.md` § 10); filed at Rick's request ("file the placeholder").
 - **Related:** **F155** (the 14-day hold), **F115** / **F163** (arrival truth and what the customer sees), **F136** (the unreserved date-change list that showed it), **F165** (withdrawal detection; a cancelled title is not marked withdrawn).
 
-Next free finding ID: **F188**.
+#### F188 — The weekly date re-check lets a stale catalog file override a fresh one, so reserved dates flip back and forth between it and the import
+
+- **Filed 2026-12-11. OPEN (filed, not fixed).** **Severity: Medium.** Seen on production: six reserved titles carried wrong in-store dates for a day. Nothing was fulfilled or lost.
+- **What was seen** (production, read from the scripts folder's logs and files, 2026-12-11): the 2026-12-10 `check-dates.js` run (`check-dates-log-2026-12-10.json`, `no_write` false) moved six reserved 2026-12 titles **earlier**: KING SPAWN #64 CVR A `1226IM0421` 03-17 to 02-24, SPAWN #384 CVR A `1226IM0462` 03-17 to 02-17, DEADLY TALES OF THE GUNSLINGER SPAWN #23 CVR A `1226IM0362` 02-17 to 02-10, AVENGERS #4 CVR A (PRH `75960621380100411`) 02-17 to 02-10, IRON MAN #17 CVR A and CVR D (PRH `75960621491401711`, `...741`) 02-24 to 02-17. The next day's weekly import (Run B, 2026-12-11) moved all six **back**, from catalog files downloaded that day.
+- **Which dates are right.** For the three Lunar codes, Lunar's own all-months export in the same recheck folder (`Lunar Available Products - 12102026.csv`) says 2/17, 3/17, 3/17, the same as the 12-11 catalog file. The re-check wrote 2/10, 2/24, 2/17, which are the values in `recheck\Lunar_Product_Data_1226.csv`, a copy downloaded **2026-11-25**. For the three PRH codes the re-check wrote the values of `recheck\2026_12_PRH_metadata_full_active.csv`, a copy downloaded **2026-11-24**; the import's 12-11 download has the later dates. Of the run's 47 changes, these 6 disagree with the freshest file available; 39 agree; 2 (PRH 2026-11) had no fresher file to compare.
+- **Cause, Lunar half (code):** `check-dates.js` reads its folder in directory order (`:862`) and keeps the **last** record per code (`new Map(records.map(...))`, `:1123`). `Lunar_Product_Data_1226.csv` sorts after `Lunar Available Products - ...csv`, so a monthly snapshot overrides the all-months export for every code both list, even when the export is two weeks newer.
+- **Cause, PRH half (process, unguarded):** the SOP says to empty the folder and download live catalogs each week (`import-sop.md` Run C Step 1), but nothing checks a file's age, so a two-week-old December file was used without a warning. Both stale files had been in the folder since the 11-25 run (its log lists them too).
+- **Why it is a tug-of-war, not a one-off.** The weekly import's same-month catalog refresh (`refreshCatalog()`, `import.js` 847) also writes `on_sale_date` and `foc_date` on every existing row, from whatever monthly files it is given. Two weekly writers of the same dates, each reading its own copies of the files, so whichever runs last wins. Plan § 4 D4 of `docs/self-service-shipment-upload.md` assumed only the import could revert the re-check; this time it was the reverse.
+- **Interim, no code:** before the next Run C, replace the two December files in `..\recheck\` with the copies used on 12-11 (do not just delete the Lunar one: it supplies dates for codes the export drops, such as incentive covers).
+- **Fix: planned** in `docs/weekly-catalog-step.md` (S1: the export wins over a monthly file for the same code, and a file much older than the newest in the folder is reported and not used; S2: one writer of dates on existing rows; S3: one weekly command and one folder).
+- **Found** 2026-12-11 while checking why today's import re-dated six reserved titles; filed at Rick's request ("I agree with the approach").
+- **Related:** **F159** (frozen PRH catalogs, the same family: a file that cannot be trusted being used as authoritative), **F155**, **F173** (the unreserved Lunar section, which reads only the export and so was not affected), **F187** (the import's placeholder dates).
+
+Next free finding ID: **F189**.
 
 ---
 
