@@ -427,7 +427,7 @@ async function readExistingShipment(db: Db, tenantId: string, dates: string[]): 
 // ── The per-file report (plan § 3.1 step 2) ──────────────────────────────────
 
 type Problem = {
-  code: 'empty_file' | 'repeated_name' | 'repeated_number' | 'unrecognised' | 'unreadable' | 'bad_date' | 'no_books'
+  code: 'empty_file' | 'repeated_name' | 'repeated_number' | 'unrecognised' | 'unreadable' | 'bad_date' | 'empty_title' | 'no_books'
   message: string
   line?: number
 }
@@ -508,6 +508,19 @@ function inspectFiles(files: { name: string; text: string }[]) {
         if (bad !== -1) {
           const line = parsed.rowLines[bad]
           refuse({ code: 'bad_date', line, message: `Line ${line}: the on-sale date could not be read.` })
+        }
+        // S3: a line the parser keeps (its raw title is not blank) can still clean
+        // to nothing, e.g. a title of only "&nbsp;" or "<br>". weekly_shipment.title
+        // is NOT NULL, so that one line would make the whole apply fail and roll
+        // back, with no way for the admin to see which line. The CLI's batch of 100
+        // fails the same way. Refuse at preview, naming the line (line number only:
+        // no file content is ever echoed). Only a line that would be loaded counts:
+        // one with no in-store date never reaches the table. Deliberately stricter
+        // than the parser, which is not changed (two-copies rule, plan § 3.6).
+        const blank = parsed.rows.findIndex(r => r.on_sale_date !== null && r.title === null)
+        if (blank !== -1) {
+          const line = parsed.rowLines[blank]
+          refuse({ code: 'empty_title', line, message: `Line ${line}: the title is empty once formatting codes are removed.` })
         }
         if (report.rows - report.without_date === 0) {
           const left = parsed.promos
