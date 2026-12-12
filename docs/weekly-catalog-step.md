@@ -1,6 +1,6 @@
 # One weekly catalog step: one set of files, one writer of dates (F188, F187, D4's follow-up)
 
-**STATUS:** IN PROGRESS · plan written 2026-12-11 (Rick: "I agree with the approach. Make the plan ready for a new CLI agent session") · **S1 DONE 2026-12-11 (scripts `main` `e054d3a`, pushed; V1 and V2 green; V7 for S1 is Rick's next real Run C)** · S2 and S3 need Rick's answers to D3-D7 first (§ 4) · scripts repo only (`catalogs\scripts`), plus `docs/import-sop.md` in S3 · no SQL, no web code, no Edge Function · findings=F188 (S1 fixed the file choice; stays OPEN until S2), F187 (fixed by S2)
+**STATUS:** IN PROGRESS · plan written 2026-12-11 (Rick: "I agree with the approach. Make the plan ready for a new CLI agent session") · **S1 DONE 2026-12-11 (scripts `main` `e054d3a`, pushed; V1 and V2 green; V7 for S1 is Rick's next real Run C)** · **D3-D7 ANSWERED 2026-12-11 (Rick: "defaults", § 4): S2 is ready for a CLI session; S3 follows after S2 has run on production for a week** · scripts repo only (`catalogs\scripts`), plus `docs/import-sop.md` in S3 · no SQL, no web code, no Edge Function · findings=F188 (S1 fixed the file choice; stays OPEN until S2), F187 (fixed by S2)
 
 **Audience:** a CLI agent session working in the private scripts repo, with Rick in the loop for every production run.
 
@@ -142,6 +142,15 @@ fixes covers, titles, prices and descriptions, catches up new subscribers (Step 
 session needs a different threshold than 6 days, it stops and asks. **D3 to D7 must be answered before S2 starts**
 (ask in one question round at the start of S2; "defaults" counts as an answer, quote it).
 
+**D3-D7 ANSWERED 2026-12-11 (Rick, in the S1 session, after the five were put to him one by one with what each means for
+him): "defaults".** So, as the table's recommended column reads: **D3** only the date step writes dates on existing rows, the
+import writes dates only on rows it inserts; **D4** the date step corrects unreserved PRH dates, live and non-frozen months
+only, under the second prompt; **D5** a new listing carrying Lunar's placeholder date is not inserted and is listed, an
+existing one keeps its stored dates; **D6** one command, `weekly.js`, one folder `..\this-week\` (this binds S3 only); **D7**
+leave the existing placeholder rows and report a read-only count first (three unreserved are known: `1226AC0580`-`0582`).
+Nothing in S2 needs a further answer. D1 and D2 (S1) were answered by Rick's "I agree with the approach" and held up in the
+code (6 days was workable).
+
 ---
 
 ## 5. Sessions (one concern each; scripts repo convention: a branch, then merge to `main` and push after the gates)
@@ -220,7 +229,7 @@ Teardown after every staging check: what a check changed is restored and read ba
       row updated (F188 stays OPEN until S2: S1 fixes the file choice, not the two writers).
 
 **S2**
-- [ ] D3-D7 answered and quoted in § 4.
+- [x] D3-D7 answered and quoted in § 4. *(2026-12-11: "defaults".)*
 - [ ] § 3.2 in both import scripts and in `check-dates.js`; V3, V4, V5 green; staging rows restored and read back.
 - [ ] D7's read-only production count recorded.
 - [ ] Merged and pushed; SOP updated; F187 and F188 marked fixed (RESOLVED after V7's first production runs).
