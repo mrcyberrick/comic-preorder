@@ -1,6 +1,6 @@
 # One weekly catalog step: one set of files, one writer of dates (F188, F187, D4's follow-up)
 
-**STATUS:** IN PROGRESS · plan written 2026-12-11 (Rick: "I agree with the approach. Make the plan ready for a new CLI agent session") · **S1 DONE 2026-12-11 (scripts `main` `e054d3a`, pushed; V1 and V2 green; V7 for S1 is Rick's next real Run C)** · **D3-D7 ANSWERED 2026-12-11 (Rick: "defaults", § 4): S2 is ready for a CLI session; S3 follows after S2 has run on production for a week** · scripts repo only (`catalogs\scripts`), plus `docs/import-sop.md` in S3 · no SQL, no web code, no Edge Function · findings=F188 (S1 fixed the file choice; stays OPEN until S2), F187 (fixed by S2)
+**STATUS:** IN PROGRESS · plan written 2026-12-11 (Rick: "I agree with the approach. Make the plan ready for a new CLI agent session") · **S1 DONE 2026-12-11 (scripts `main` `e054d3a`, pushed; V1 and V2 green; V7 for S1 is Rick's next real Run C)** · **D3-D7 ANSWERED 2026-12-11 (Rick: "defaults", § 4)** · **S2 DONE 2026-12-11 (scripts `main` `28862de`, pushed; V3, V4, V5 green; D7 counted; V7 is Rick's next real Run B and Run C, so F187 and F188 stay OPEN until then); S3 follows after S2 has run on production for a week** · scripts repo only (`catalogs\scripts`), plus `docs/import-sop.md` (S1 and S2 edited it; S3 rewrites Run B and Run C as one) · no SQL, no web code, no Edge Function · findings=F188 (S1 fixed the file choice, S2 the two writers; OPEN until V7), F187 (fixed by S2; OPEN until V7)
 
 **Audience:** a CLI agent session working in the private scripts repo, with Rick in the loop for every production run.
 
@@ -104,6 +104,11 @@ fixes covers, titles, prices and descriptions, catches up new subscribers (Step 
   not inserted and is listed ("cancelled by the distributor, not loaded"). An **existing** one keeps its stored dates
   (the rule above) and, if reserved, appears in the date step's existing `⛔ CANCELLED` section. Same helper name and
   threshold as `check-dates.js` (`isPlaceholderDate`, 2000-01-01): reuse it, do not re-implement it.
+  **Corrected in S2 (2026-12-11): the test is the IN-STORE date only, not "in-store or FOC".** The real files show a
+  placeholder FOC beside a real in-store date on live titles (1 in the August monthly files, 10 in September's; the
+  all-months export carries 2,419), and refusing those would have kept real, orderable titles out of the catalog. F187's
+  own wording, and `check-dates.js`'s `readExportRow`, already key on the in-store date. The helper moved into
+  `import.js` (single copy, imported by `check-dates.js`); the original wording above is kept for the record.
 - **The date step gains unreserved PRH corrections (D4):** for PRH months the run supplied and that are not frozen (the
   existing three-month rule), unreserved rows whose date differs are listed and corrected under the second prompt, with
   the Lunar unreserved ones, using the same before-state log and the hand-fix guard.
@@ -230,9 +235,13 @@ Teardown after every staging check: what a check changed is restored and read ba
 
 **S2**
 - [x] D3-D7 answered and quoted in § 4. *(2026-12-11: "defaults".)*
-- [ ] § 3.2 in both import scripts and in `check-dates.js`; V3, V4, V5 green; staging rows restored and read back.
-- [ ] D7's read-only production count recorded.
-- [ ] Merged and pushed; SOP updated; F187 and F188 marked fixed (RESOLVED after V7's first production runs).
+- [x] § 3.2 in both import scripts and in `check-dates.js`; V3, V4, V5 green; staging rows restored and read back.
+      *(2026-12-11: suite 541/541; V4 and V5 on staging, every real row read back equal to its before-state, 0 synthetic
+      rows left, staging preorders identical; § 8. D5 narrowed to the in-store date, § 3.2.)*
+- [x] D7's read-only production count recorded. *(3 rows, all `1226AC0580`-`0582`, none reserved; § 8.)*
+- [x] Merged and pushed; SOP updated. *(Scripts `main` `28862de`, `origin/main` confirmed; `docs/import-sop.md` Run A Step 3 and
+      Step 6, Run B Step 3, Run C.)*
+- [ ] F187 and F188 marked fixed: **stays OPEN until V7**, Rick's next real Run B and Run C on production (RESOLVED only after).
 
 **S3**
 - [ ] `weekly.js`, tests, V6 green; SOP rewritten; merged and pushed; V7 recorded; STATUS COMPLETE.
@@ -322,3 +331,86 @@ warning is PRH-only and needs three unchanged runs); S2 or S3 can label by kind 
 
 **Finding-ID disposition, in words: no finding ID consumed (this is S1 of F188's fix). F188 stays OPEN: S1 fixes the file choice,
 not the two writers of dates; S2 does. F189 remains the next free finding ID.**
+
+### S2: one writer of dates, and the placeholder (F188's root, F187), 2026-12-11
+
+**What shipped.** Scripts repo `main` `28862de` (branch `feat/one-date-writer`, fast-forward merged, pushed, `origin/main` confirmed
+equal). Four files, +794 / -77: `import.js` and `import-staging.js` (identical +154 each; their diff is still exactly the 33
+environment-header lines), `check-dates.js`, and the new `test/one-date-writer.test.mjs` (39 tests, run against both import
+scripts). No SQL, web page or Edge Function change. **Rick's answers (§ 4, "defaults") applied as written, with one correction, D5
+below.**
+
+**The import (both scripts).** `planCatalogUpsert()` splits the month's records against the keys already in the database:
+rows that exist are written **without** `on_sale_date` and `foc_date`; rows that are new are inserted with them; a new Lunar row
+whose in-store date is the cancelled placeholder (before 2000) is listed and not inserted (D5). `upsertCatalog()` posts each
+group on its own, because PostgREST wants one key set per batch (F123). The existing keys come from one paged read ordered on
+`id` (F113, F162), and **a failed read stops the import before any write**. The reports are reworded to "NOT changed by this
+import, left to the date step (Run C)", and the run prints `🗂️ N new row(s) (dates written), M existing row(s) (dates left to the
+date step, Run C)`. `isPlaceholderDate` now lives once, in `import.js`, and `check-dates.js` imports it.
+
+**The date step (`check-dates.js`).** New `eligiblePrhMonths()` (a month the run supplied, not more than three months old, and
+whose file has not arrived byte-identical on three runs) and `classifyUnreservedPrhDrift()` (a row is compared only with **its
+own** month's file). The result joins the unreserved Lunar corrections under the **one** second prompt, which now reads
+`Apply N UNRESERVED date correction(s) (X Lunar, Y PRH)`, with the same before-state log and the F159 hand-fix guard, now
+applied to PRH too. A new `📋 UNRESERVED PRH LISTINGS (F188 S2)` report section prints before the prompt.
+
+**D5 deviation, Rick to see.** § 3.2 said a date before 2000 in "in-store or FOC" marks the placeholder. The real files say that
+would refuse real titles: **1 live title in August's monthly files and 10 in September's carry a placeholder FOC beside a real
+in-store date, and the all-months export carries 2,419.** D5 is therefore keyed on the **in-store date only**, which is also what
+F187 says and what `check-dates.js` already did. § 3.2 carries the correction beside the original wording.
+
+**V3 (unit).** Suite **541/541** (502 + 39); `node --check` clean on all three scripts; the import scripts differ by exactly 33
+lines. **Twelve single-rule mutations of the fix were each seen red** (red counts: 6, 2, 2, 4, 2, 2, 2, 1, 1, 1, 2, 1), run on
+scratch copies. The first pass of that harness reported "1 red" for every mutation, and those were load failures (`import.js`
+exits without a `.env` beside it); it was redone with a dummy `.env` after the unmutated copy was shown 39/39 green.
+
+**V4 (staging round trip, 2026-12-11).** Staging's current month is **2026-10**, so the run used small scratch files built from
+copies of real files (the originals were only read): the October Lunar monthly file (2 rows, untouched) and the 12-11 October PRH
+master data (3 real unreserved rows and 2 synthetic ones). Edits in the scratch file: EC Cruel Universe Vol. 3 (`9798894883649`)
+in-store 12/08 to 12/15, Kirio Fan Club 5 (`9781647295325`) a new title, and His Majesty the Demon King's Housekeeper Vol. 13
+(`9798898631888`), which **already differed from that file on staging** (12-29 against 2027-01-26) and was left as it was.
+Synthetic: `V4TEST0000001` (real dates) and `V4TEST0000002` (in-store 1/1/1901).
+1. **Real `refreshCatalog()` write** (the same call `main()` makes): the title changed; **both dates stayed** (12-08 and 12-29,
+   although the file said 12-15 and 01-26) and no other column of those rows moved; `V4TEST0000001` was inserted **with** its
+   dates (12-30, FOC 11-16); `V4TEST0000002` was **not** inserted (read back: absent). The import printed both date differences
+   under "NOT changed by this import" and the `⛔` line for the placeholder.
+2. **`check-dates.js --staging`** on a folder holding that file: dry run proposed exactly the two date changes (not the title
+   row); the real run wrote the before-state to `check-dates-unreserved-log-staging-2026-12-11.json`, asked the second prompt,
+   answered **y**, and printed `Applied 2/2` and `2/2 confirmed by an independent re-read`.
+3. **The discriminating step:** a second real import from the **unedited** file (12/08 for that row) while the database held the
+   corrected 12-15. It printed `2026-12-15 → 2026-12-08` as a difference and **left 12-15 in place** (read back). The old import
+   would have put 12-08 back, which is F188's second writer. The same run restored the edited title from the file.
+4. **Teardown:** the three real rows were restored from the full-row before-snapshot, the synthetic row deleted, then a fresh read:
+   **every real row equals its before-state on every column (PRH 3, Lunar 2), 0 `V4TEST%` rows on staging, and staging's 80
+   preorders are identical to the snapshot taken first.** A `--no-write` import of the unedited file then printed no date
+   difference.
+
+**V5 (unreserved PRH section).** On staging: listed and applied under the second prompt with a before-state log (V4 step 2).
+**A frozen month is refused in the real flow:** a dry run on a folder holding the October file plus a 2026-07 file whose date was
+deliberately wrong (staging 09-30, file 11-11) printed `months checked: 2026-10` and did not propose the 2026-07 row.
+
+**D7 (read-only production count, GET only; the permission check allowed it).** Catalog rows with an in-store date before
+2000-01-01: **3, all `2026-12` Lunar, `1226AC0580`, `0581`, `0582` (ARCHIES SPRING SPECTACULAR #1), none withdrawn, none
+reserved; 0 reservations on any placeholder-dated row.** Rows with a placeholder FOC and a real in-store date: **0**. Rows with no
+in-store date at all: **0**. So the "leave them" answer stands with nothing to fix by hand; the three rows keep 1901-01-01 (harmless
+unreserved; a reserved one would have been closed by Step 9, which is why the new rule matters for the next such title).
+
+**Not verified, stated plainly.**
+1. **Production.** Nothing here ran against production except D7's reads. **V7 is Rick's next real Run B and then Run C.** What
+   to expect: Run B prints the `🗂️` split and `📌` / `📅` "NOT changed" lines and moves no date on an existing title; any `⛔`
+   lines are new Lunar titles with the placeholder, not loaded; Run C may list unreserved PRH corrections the import used to make.
+2. **The whole `import-staging.js` was not run for real on staging**, deliberately: Steps 8 and 9 are not optional, and the
+   `--no-write` preview showed they would purge 359 staging usage events and write arrival outcomes on 34 reservations (27
+   `unknown`, 3 `arrived`, 31 with no shipment record), none of which a catalog test needs and none restorable by a log. The whole
+   script ran `--no-write` on the scratch files (all prompts, all steps, no writes), and the real writes came from the real
+   `refreshCatalog()` driven by a small local script that calls it exactly as `main()` does. The `main()` wiring to it is
+   unchanged, but a real end-to-end run is what Rick's V7 is.
+3. **A stored NULL in-store date is never filled** by either writer now (the import strips dates on existing rows; the date step
+   compares real dates). Production holds **0** such rows (D7), and no monthly file has a blank date cell (checked locally across
+   the Lunar and PRH files), so nothing is stranded today.
+4. Chromium is irrelevant here (scripts only); the Playwright suite was not run (no web byte changed).
+5. The staging state and log files the checks touched were restored from a backup taken first (state file hash `7ef9e916...`
+   again); production's state file hash is unchanged (`7c8126b7e9253b46`).
+
+**Finding-ID disposition, in words: no finding ID consumed (this is S2 of F188's fix and F187's fix). F187 and F188 stay OPEN until
+V7's first production runs; then both are RESOLVED. F189 remains the next free finding ID.**

@@ -146,25 +146,30 @@ Distributors revise dates after solicitation, and nothing re-reads an older mont
    ```powershell
    node .\import.js "..\Lunar_Product_Data_<older-MMYY>.csv" "..\<older>_PRH_metadata_full_active.csv" --skip-autoreserve
    ```
-4. Read the line `N unreserved title(s) changed in-store date on re-pull`. That is the whole
-   point of this step. Cross-check anything surprising against the distributor's own site.
+4. Read the lines `📅 In-store date differs on N reserved title(s) — NOT changed by this import`
+   and `📌 N unreserved title(s) differ in in-store date from this file — NOT changed by this import,
+   left to the date step (Run C)`. **They list differences; they no longer fix them** (see the box
+   below). Cross-check anything surprising against the distributor's own site.
+
+> **This step no longer corrects dates (F188 S2, scripts `28862de`, 2026-12-11).** The import writes a
+> date only on a row it **inserts**. On a title that already exists it refreshes everything else
+> (title, cover, price, series, and so on) and leaves `on_sale_date` and `foc_date` exactly as the
+> database holds them. The date step is **Run C**: it corrects reserved titles, unreserved Lunar
+> listings and, new with S2, unreserved PRH listings in a live month. So re-pulling an older month
+> here is now only worth it to refresh non-date columns, which is rarely needed; **for revised dates,
+> run Run C.** *(This step used to be where unreserved PRH dates were caught, because Run C left
+> those alone, and its re-import could put back a date Run C had just fixed. Both are gone.)*
 
 > **This step is where a wrong file is most likely.** Since 2026-09-07 the import refuses to run
 > if a catalog file yields no records (F157), which catches the commonest version of that
 > mistake before anything is written. It does **not** catch a *valid* file for the wrong month
 > — the month prompt and its guards are still yours to read.
 
-> **Re-importing a month restores whatever the file says.** Any hand-correction to a date is
-> silently reverted. Re-apply corrections *after* an older-month import, never before.
-
-> **Weigh this step against Run C before doing it (added 2026-10-29).** Since 2026-10-19 the weekly
-> recheck (Run C) corrects dates on **reserved** titles and on **unreserved Lunar** listings in every
-> catalog month, from fresher sources than a monthly file. So the Lunar half of this sweep is now
-> covered every week, and a re-import can put back a date Run C has already fixed. What only this
-> step still catches is a revised date on an **unreserved PRH** title in a live PRH month (Run C
-> leaves unreserved PRH rows alone, F159). If Run C ran in the last week, skipping this step is
-> reasonable; if you do run it, run Run C straight after it so any reverted date is corrected
-> again. The 2026-11 import (2026-10-28) skipped it; Run C had last run 2026-10-23.
+> **A date you corrected is no longer reverted by an import** (since 2026-12-11; before that, "Re-importing
+> a month restores whatever the file says. Any hand-correction to a date is silently reverted."). The
+> import leaves the stored date alone, so the old rule "re-apply corrections after an older-month
+> import" is retired. A *non-date* column you edited by hand (a title, a price) is still overwritten
+> by the file.
 
 ### 4. Drop the new month's files in place
 Put the two new CSVs in `..\catalogs\`:
@@ -223,7 +228,17 @@ being rejected — usually a changed export format. A normalised count of **zero
   that the 2026-10-09 import reported as pinned were fixed that way (42 of 42 corrections confirmed by a fresh read afterwards): their reservations stay on the old
   row but now show the right date. It works when the date is the only problem, and it depends on the
   newest month's file being read last (files are read in name order), so do not rename them.
-- `N unreserved title(s) changed in-store date` — date revisions found.
+- `📅 In-store date differs on N reserved title(s) — NOT changed by this import, left to the date step`
+  and `📌 N unreserved title(s) differ in in-store date from this file — NOT changed by this import`
+  — date revisions the file carries. Since 2026-12-11 (F188 S2) **the import does not write them**; it
+  lists "Database → this file" and Run C applies them (when its own, fresher source agrees).
+- `🗂️ N new row(s) (dates written), M existing row(s) (dates left to the date step, Run C)` — the
+  split every run prints. New titles get their dates; existing ones keep theirs.
+- `⛔ N new listing(s) carry Lunar's "cancelled" placeholder in-store date (before 2000) and were NOT
+  loaded (F187)` — a **new** Lunar title whose in-store date is 1/1/1901 (or any year before 2000) is
+  listed and not inserted, so it never reaches the catalog as a real date. If the title is real, the
+  next monthly or all-months file will carry a proper date and it loads then. Rows already in the
+  database are not touched by this rule.
 - `N title(s) are about to be marked fulfilled with nothing showing they arrived` — books the
   customer is about to be told "Order placed" for. Non-blocking by design. Note them; they land
   on admin → Ordering → **Never Arrived** for a Received / Didn't arrive / Damaged decision.
@@ -345,6 +360,13 @@ files that already loaded is safe. A file that yields no rows is called out by n
 ### 3. Read what it printed
 - The F157 per-distributor counts and the reports from Run A, Step 6 print here too (a same-month
   refresh); the `PINNED` one is the one to act on.
+- **The two catalog files you pass here no longer change any date on a title that already exists**
+  (F188 S2, scripts `28862de`, 2026-12-11). That is what used to undo a Run C correction on the next
+  Friday (the 2026-12-10 / 12-11 incident). You will see `🗂️ N new row(s) (dates written), M existing
+  row(s) (dates left to the date step, Run C)` and, if the files disagree with the database,
+  `📌 ... NOT changed by this import, left to the date step`. Those lines are information; **Run C is
+  where the dates get corrected.** A new Lunar listing carrying the 1/1/1901 "cancelled" placeholder is
+  listed under `⛔ ... NOT loaded (F187)` rather than inserted.
 - Each shipment file's row count. A file that `contributed 0 rows` is usually the wrong download.
 - **Free promos are dropped on purpose** (F172, since 2026-10-23): a Lunar row with `Retail` 0, or
   with `Total` or `Discounted Price` exactly 0 (a 100%-discounted giveaway such as an ashcan), is
@@ -421,8 +443,10 @@ whoever wrote this section.*
 ## RUN C — Weekly date re-check (3 steps)
 
 Catches dates the distributor revised after solicitation. Only ever updates `on_sale_date` /
-`foc_date` on rows that already exist — it never imports a catalog. Since 2026-10-04 it also prints
-several **report-only** sections that write nothing (Step 3 says which).
+`foc_date` on rows that already exist — it never imports a catalog. **Since 2026-12-11 (F188 S2) it
+is the only thing that changes a date on an existing row**; the import (Run A, Run B) writes dates
+only on titles it inserts. Since 2026-10-04 it also prints several **report-only** sections that
+write nothing (Step 3 says which).
 
 ### 1. Empty `..\recheck\`, then download into it — LIVE catalogs only
 **The script reads every `.csv` at the top of that folder.** Move last week's exports out first (to
@@ -459,8 +483,10 @@ and `stale_files`.
 > **2026-07 is at the edge** — it still produced two corrections on 2026-10-02, so keep pulling it
 > until a pull comes back byte-identical, then quarantine it too.
 >
-> **The script's own frozen rule covers only half the job.** Since 2026-10-04 its withdrawal-candidate
-> section skips PRH months more than three months old, but the date-**correction** step still has no
+> **The script's own frozen rule covers only part of the job.** Since 2026-10-04 its withdrawal-candidate
+> section skips PRH months more than three months old, and since 2026-12-11 so does the new
+> **unreserved PRH** correction (a month more than 3 months old, or a file that has arrived
+> byte-identical on 3 runs, is never used for it). The **reserved** date-correction step still has no
 > frozen-month guard (F159 is open). The quarantine above is the only protection for that half.
 
 ### 2. Run it
@@ -484,6 +510,7 @@ are for you.
 | `⚠️ STRANDED` | Reserved title in an **older** month whose date moved. `← ALREADY HIDDEN FROM CUSTOMERS` means the customer cannot see it at all | Applied by the first prompt below — read these first |
 | `N reserved title(s) in the current month … changed date`, `N title(s) changed FOC date only` | Ordinary revisions | Applied by the first prompt below |
 | `📋 UNRESERVED LUNAR LISTINGS (F173 (a))`, with `HIDDEN BUT STILL ORDERABLE` listed first | Unreserved Lunar listings, any catalog month, whose dates disagree with Lunar's export. "Hidden but still orderable" means our FOC has passed and Lunar's has not, so no customer can reserve a title that is still for sale | Applied by the **second** prompt below. Replaces the removed `--include-unreserved` flag |
+| `📋 UNRESERVED PRH LISTINGS (F188 S2)` | Unreserved PRH listings whose dates disagree with **their own month's** master data. Only live months are used: a month more than 3 months old, or a file that has arrived byte-identical on 3 runs, is skipped, and the line `(months checked: ...)` says which were used. A row is only ever compared with its own month's file | Applied by the **second** prompt below, together with the unreserved Lunar group. This replaces what the Run A revision sweep used to catch |
 | `✋ PREVIOUSLY CORRECTED; CHECK BY HAND` | Unreserved Lunar listings whose current value was set by an earlier **hand fix** (read from the one-off fix scripts' logs), held out so the recheck does not undo it (F159) | **Report only.** Check on Lunar's site; correct by hand if needed |
 | `🔁 LIKELY RECODES` | A reserved Lunar code missing from the export while another of our listings, in a **different** month, has the same UPC (or ISBN) | **Report only.** If Lunar confirms the recode, move the reservations with Run D-MOVE |
 | `📅 CHECK THESE DATES BY HAND on Lunar's site` | Reserved Lunar titles in-store within 35 days but absent from the export, so no file can correct their date | **Report only.** Look each up on Lunar's site |
@@ -533,13 +560,14 @@ corrections needed`), in this order:
 1. `Apply N date correction(s) to PRODUCTION? (y/n)` (reserved titles). Before it asks, the script
    writes the before-state to `check-dates-log-YYYY-MM-DD.json` in the scripts folder (exact revert
    data; written for `--no-write` too).
-2. `Apply N UNRESERVED Lunar date correction(s) to PRODUCTION? (y/n)` (the `📋` group). Its own
+2. `Apply N UNRESERVED date correction(s) (X Lunar, Y PRH) to PRODUCTION? (y/n)` (the `📋` groups,
+   Lunar and PRH together; the wording was "UNRESERVED Lunar" until 2026-12-11). Its own
    before-state log is `check-dates-unreserved-log-YYYY-MM-DD.json`; `--no-write` writes neither
    this log nor the rows. It is asked whichever way you answered the first.
 
 After each `y` it re-reads the rows and prints `Done. N/N confirmed by an independent re-read`;
 `VERIFICATION FAILED` means stop and look. On a `--staging` run the prompts say STAGING and the
-log names carry `-staging-`. **Re-run this after any older-month import** — re-importing a month restores whatever its file says.
+log names carry `-staging-`. *(Until 2026-12-11 this line said "Re-run this after any older-month import — re-importing a month restores whatever its file says." That is no longer true: an import leaves existing dates alone, so a correction made here survives it.)*
 
 A frozen PRH catalog is a **known dead end, not a mistake on your part** — once frozen, no file
 carries revisions for that month any more.
