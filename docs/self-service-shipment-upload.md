@@ -1,6 +1,6 @@
 # Self-service weekly shipment upload (F131, first slice)
 
-**STATUS:** IN PROGRESS · **S1 DONE ON STAGING 2026-12-01** (`import-shipment`, preview only; V1-V4 green; this repo `f0282b1`, scripts `main` `1e7a5aa`) · **S2 BUILT, VERIFIED ON STAGING AND PROMOTED TO PRODUCTION 2026-12-01** (the read-only dialog, `arrivals.html` `0a32268`; V9 green; PR #194 merge `4950c13`; the `import-shipment` function deployed to production the same day); **V10 soak COMPLETE, GREEN 2026-12-11** (Friday 1, 2026-12-04: PRH matched on the day, Lunar on a re-preview of the loaded files, 2026-12-06, "all 107 already loaded, unchanged"; Friday 2, 2026-12-11: both distributors matched on every fact, previewed before the load; § 10 "V10 Friday 1" and "V10 Friday 2"); S3-S5 not started (they may be promoted once their own staging gates are green; **S3 ready for a CLI session**, scope widened 2026-12-11 by two dialog additions and gate V12) · staging=2026-12-01 (S1, S2) · prod=2026-12-01 (S1 function, S2 dialog; preview only) · plan written 2026-12-01 · D1-D8 answered 2026-12-01 (§ 4, all at the recommended defaults) · no SQL applied · findings=F131 (advances; stays open)
+**STATUS:** IN PROGRESS · **S1 DONE ON STAGING 2026-12-01** (`import-shipment`, preview only; V1-V4 green; this repo `f0282b1`, scripts `main` `1e7a5aa`) · **S2 BUILT, VERIFIED ON STAGING AND PROMOTED TO PRODUCTION 2026-12-01** (the read-only dialog, `arrivals.html` `0a32268`; V9 green; PR #194 merge `4950c13`; the `import-shipment` function deployed to production the same day); **V10 soak COMPLETE, GREEN 2026-12-11** (Friday 1, 2026-12-04: PRH matched on the day, Lunar on a re-preview of the loaded files, 2026-12-06, "all 107 already loaded, unchanged"; Friday 2, 2026-12-11: both distributors matched on every fact, previewed before the load; § 10 "V10 Friday 1" and "V10 Friday 2"); **S3 BUILT AND VERIFIED ON STAGING 2026-12-12, NOT PROMOTED** (the write path: `docs/sql/2026-12-12-apply-weekly-shipment.sql` applied on staging by Rick, the function's apply mode with the plan-hash check, the Apply / confirm / result dialog, the two V12 additions and a preview refusal for a line whose title cleans to nothing (Rick's call); V5, V6, V7, V9, V12 green; full suite 171 passed, 1 skipped, 0 failed; staging tip `d6d7d17`; § 10 "S3"); S4-S5 not started (**S4 next: Step 9 on apply**; S5 is the cutover and the only step that touches production) · staging=2026-12-01 (S1, S2), 2026-12-12 (S3) · prod=2026-12-01 (S1 function, S2 dialog; preview only; S3 SQL and apply mode NOT there) · plan written 2026-12-01 · D1-D8 answered 2026-12-01 (§ 4, all at the recommended defaults) · SQL applied on staging only (S3) · findings=F131 (advances; stays open)
 
 Owner finding: `docs/technical-reference.md` § 13 **F131** (catalog import is a single-operator dependency). This plan is
 the **first slice** named there on 2026-10-14 (`docs/weekly-newsletter-architecture.md` § 4 D9): a store admin loads the
@@ -371,9 +371,9 @@ A session is done only when every box in its list is ticked (CLAUDE.md § Defini
 - [x] V10 green (Rick's two comparisons recorded in § 10). *(Friday 1, 2026-12-04: green; Lunar via a re-preview on 2026-12-06. Friday 2, 2026-12-11: green on every fact, previewed before the load.)*
 
 **S3**
-- [ ] The SQL file under `docs/sql/` with a STATUS line and a VERDICT query; applied on staging by Rick; grants read service_role only.
-- [ ] Apply mode and the Apply button on staging; V5, V6, V7 green.
-- [ ] The two dialog additions (S3 step 4) on staging; V12 green; full Playwright suite green on the deployed bytes (V9's rule), read from its own summary line.
+- [x] The SQL file under `docs/sql/` with a STATUS line and a VERDICT query; applied on staging by Rick; grants read service_role only. *(2026-12-12: VERDICT `OK`, anon refused 401 / `42501` by behaviour; production stays `PENDING` until S5. § 10.)*
+- [x] Apply mode and the Apply button on staging; V5, V6, V7 green. *(2026-12-12: V5 30, V6 8, V7 17, with the empty-title refusal 16 and teardown 2: 73 of 73; § 10.)*
+- [x] The two dialog additions (S3 step 4) on staging; V12 green; full Playwright suite green on the deployed bytes (V9's rule), read from its own summary line. *(2026-12-12: V12 red on the S2 bytes, then 56 of 56; suite 171 passed, 1 skipped, 0 failed, 28.5 min; § 10.)*
 
 **S4**
 - [ ] Step 9 on apply; V8 green.
@@ -771,3 +771,129 @@ unchanged") and Friday 2 (above). The S2 completion box is ticked. S3 to S5 may 
 - Same-month refresh: 6 reserved and 9 unreserved in-store-date changes (D4's weekly re-upsert, as on 12-02); 8 incoming
   items already exist under another catalog month; subscriptions 75, 30 already reserved, 0 to insert; 68 old
   `usage_events` purged; the stale Step 4b line printed again.
+
+### S3: the write path, on staging (2026-12-12)
+
+Built and verified on staging; **production untouched** (its `import-shipment` is still version 1, preview only, and the
+SQL function does not exist there: `docs/sql/2026-12-12-apply-weekly-shipment.sql` reads `staging=APPLIED | prod=PENDING`
+on purpose, so `/promote-prod` step 0 blocks until S5). Branch `feature/shipment-upload-s3`, merged `--ff-only` into
+`staging`; staging tip `d6d7d17`.
+
+**What was built.**
+- **The SQL function** `apply_weekly_shipment(p_tenant_id, p_prh_rows, p_lunar_rows)`: one transaction, `SECURITY
+  DEFINER`, `search_path = public`, an advisory lock per shop, `service_role` only (EXECUTE revoked from `PUBLIC`, `anon`
+  and `authenticated`, F124). PRH rows upsert on `(tenant_id, distributor, upc, on_sale_date)` and **replace** the
+  quantity, as the CLI's merge does; Lunar rows are deleted for each on-sale date in the upload and then inserted (the
+  CLI does these as two requests, here they are one transaction). It never reads a tenant from the rows.
+- **The function's apply mode.** `mode: "apply"` needs the `plan_hash` the preview returned (a missing or malformed one is
+  400). The plan is built again from the same files and the database as it is now; a different hash is 409
+  `plan_changed`, a plan with a refused file is 422, and the write is one call to the SQL function. The shop is the
+  caller's, never the body's. The preview now says `apply_available: true` and a per-file `already_loaded`.
+- **A `shipment_imported` usage event** per successful apply, attributed to the admin: counts, dates and invoice numbers
+  only (no title, no price); a refused apply logs nothing.
+- **The dialog.** The Apply button ("Load N books") exists only when the answer says `apply_available` and `can_apply`;
+  a confirm step ("Load N books (X copies) on sale ...?", the replaced-Lunar warning, the quantity-change line) with Back
+  and "Yes, load"; a result view ("N books loaded", removed Lunar rows, unmatched) with Done; Escape and Close are blocked
+  while it saves; the week behind the dialog reloads to the week that was loaded.
+- **The two V12 additions.** (a) A file whose every line is already loaded says so on its own row ("All N lines are
+  already loaded. Is this last week's file?"), and the headline counts only the books that add or change something
+  ("nothing new to load" when there are none; "Load anyway" stays allowed). (b) When a week's arrivals email has gone
+  (Tuesday 15:00 UTC), the confirm step and the result say "Customers will not get an arrivals email for these books this
+  week."; an upload that spans two weeks names only the late dates.
+
+**Rick's decision during the session (2026-12-12).** A line whose title is only markup or whitespace (`&nbsp;`, `<br>`,
+`<i></i>`) passes the parser's raw-title test and cleans to nothing, and `weekly_shipment.title` is NOT NULL, so one such
+line would make the whole apply fail and roll back with no way to see which line. The CLI's batch of 100 fails the same
+way (and for Lunar has already deleted that date's rows). **Rick chose to refuse it at preview ("Add the preview refusal
+(option 2)")**: code `empty_title`, "Line N: the title is empty once formatting codes are removed.", line number only.
+Only a line that would be loaded counts (one with no in-store date never reaches the table). The parser is not changed,
+so the two-copies rule (§ 3.6) is not triggered. Measured first: 0 of 317 lines across 25 files (the real files on disk,
+two old PRH deliveries and every fixture set) clean to nothing, and the real files hold no markup at all.
+
+**The SQL gate.**
+- Tested before Rick ran it in PGlite 0.6.3 (Postgres in WebAssembly, a stand-in schema from § 4.10 and Supabase's default
+  function grants simulated): 29/29, including a forced failure rolling the whole table back and a VERDICT that reads
+  FAIL when `anon` or `PUBLIC` is re-granted. **PGlite is not Supabase's Postgres.**
+- Rick ran it on staging; the VERDICT row read `function_exists` true, `overloads` 1, `security_definer` true, `config`
+  `{search_path=public}`, `anon_can_execute` false, `authenticated_can_execute` false, `service_role_can_execute` true,
+  `public_grants` 0, `tenants_here` `demoshop,raysandjudys,riverside-comics`, `verdict` **OK**.
+- Confirmed by behaviour: an anonymous POST to `rest/v1/rpc/apply_weekly_shipment` returns **401, `42501`, permission
+  denied for function**.
+
+**The function on staging.** Deployed `--no-verify-jwt` from the committed source. `verify_jwt` read by behaviour before and
+after: both an unauthenticated and a garbage-bearer POST return the function's own `{"error":"Unauthorized"}`, while
+`approve-customer` (control, ON) returns the gateway's `UNAUTHORIZED_INVALID_JWT_FORMAT`. The downloaded artifact's
+CR-stripped sha256 equals the committed source (`5054e9b699c49c45`).
+
+**Gates (local harness `playwright/shipment-upload-s3-verify.mjs`, never committed, fixtures local only; every row it
+writes is dated 2099 and the whole range is cleared and re-read 0).**
+- **V5, apply parity with the CLI: 30 checks, green.** The CLI's own `upsertShipment` (cut out of `import-staging.js` as
+  written and run with its globals) and the function's apply start from the same rows, over the five fixture weeks
+  (199 rows compared): the tables are identical on every column but `id` and `created_at`; a PRH line already loaded is
+  updated in place (same row, quantity replaced, not added); Lunar rows on an upload date are replaced and a Lunar row on
+  another date, an unrelated PRH row and the other shop's row are untouched; the function's counts equal the plan's.
+  **Negative control seen red:** with the function path skipping the apply the same checks fail in every week.
+- **V6, forced failure and grants: 8 checks, green.** A last Lunar row with no title fails the database (`23502`) and the
+  table is **exactly** as before (same rows, same ids, read back); the same call without that row applies, so the failure
+  was that row. `anon`, a customer and a shop admin calling the SQL function directly get 401/403 `42501`; the service
+  role may.
+- **V7, changed between preview and apply: 17 checks, green.** A touched row changed, a Lunar row added on an upload date,
+  and a different set of files each give 409 `plan_changed` and nothing written (read back); a fresh preview with no
+  change applies (control); the same request sent again after it landed is 409, so a double click cannot load twice. No
+  sign-in is 401, a garbage token 401, a customer 403; another shop's admin writes only to its own shop and a `tenant_id`
+  in the body is ignored. Exactly one `shipment_imported` event was logged for the apply that landed and none for the
+  four refusals; it holds only the planned counts and no title.
+- **The empty-title refusal: 16 checks.** **Seen red on the previously deployed function** (accepted the file,
+  `can_apply` true) and green after the deploy; each of five title shapes is refused; an untitled line with no date is
+  not refused (control); apply on the refused file is 422 and writes nothing.
+- **Together: 73 passed, 0 failed** (title 16, V5 30, V6 8, V7 17, teardown 2). Teardown re-read 0 for every row, user and
+  usage event.
+- **Regression:** the S1 parity harness is **85/85** (83 before; its V2 mode checks now assert the S3 wording: a missing or
+  malformed hash is "Preview the files first", a missing or unknown mode is "Say whether to preview or apply"; both 400,
+  nothing changed). V1's parser parity is unchanged, so no parser block moved. Unit suite **541/541**.
+
+**V9 and V12, the dialog (`playwright/shipment-upload-s3-ui.mjs`, never committed; sandbox rows dated 2020, the clock
+injected and always earlier than real time so the stored sign-in stays valid).**
+- **V12 seen RED on the S2 bytes first** (what staging served before the push; no `already-loaded`, `no-email` or
+  `apply_available` in the served page): no Apply button at all; an all-loaded file showed no note and its 46 books were
+  counted as new ("46 books will be loaded"). The no-email sentence could not even be reached, because the S2 page has no
+  confirm step or result view. The two controls (a plain preview and a preview-only footer) behaved as on S3.
+- **Green on the S3 page, 56/56, on the working tree and again on the deployed bytes:** Apply exists only when the
+  function says it can (a response without `apply_available` leaves no Apply button in the DOM; a plan it cannot apply, a
+  refused file likewise); confirm, Back, apply, result, Done; Escape and Close blocked while saving; the week reloads;
+  409, 500 and a lost connection each worded correctly (a lost connection does **not** claim nothing changed); V12 (a) and
+  (b) as above, with the control (same files, clock before the email time: no sentence) and the two-week case.
+- **S2's dialog harness is 50/50** on the S3 page (three expectations updated to the S3 contract: preview-only footer, no
+  Apply anywhere, the headline now counts only new books).
+- **F166 layout shift unchanged: 0.001 desktop, 0.018 mobile at 0, 2 and 12 exception rows**, store-view behaviour checks
+  all passing.
+- **Screenshots at 1350, 390 and 320 px inspected.** **Two defects of mine, found by looking, not by the overflow
+  checks:** at 390 px Back sat beside the confirm text and "Yes, load" alone on the line below it (now one wrapping
+  group, `.ship-foot-actions`); at 320 px the no-email sentence in the result view sat at the end of the scrolling body,
+  behind the footer (now in the footer beside Done, as in the confirm step). Both fixed (`d6d7d17`) and re-inspected.
+
+**Faults in my own harnesses, stated plainly.** A route handler answered a request Playwright had already handled and
+the dialog harness crashed, skipping its teardown and leaving one throwaway admin; found, removed, re-read 0, and the
+handlers are now guarded, with a backstop so a stray rejection cannot skip teardown. V7's "one event" check ignored that
+V5 had already logged events for the same admin (it passed alone, failed combined); it now counts from a baseline.
+
+**Full Playwright suite on the deployed bytes (V9's rule): 171 passed, 1 skipped, 0 failed, 28.5 min**, read from its own
+summary line (the launcher's "exit 0" notice is not the evidence), run directly with `npx playwright test --reporter=line`
+with the working tree on `staging`, after the served `arrivals.html` (`84c2d51a7a04eeb8`) matched the commit on three
+consecutive reads of the plain URL. No flaky test. The same count as the last full run before this work (171 passed, 1
+skipped, 2026-12-09, store contact S4), as expected: S3 changed no page the suite loads except `arrivals.html`. Afterwards: no `pw-shipup*` / `pw-shipui*` user, 0 rows in either sandbox year, 0
+`shipment_imported` events, the founding shop's `catalog_filters` row present. Five `pw-*` tenants exist, all older than
+this session (four from August, F130's, and `pw-1a27cace` from 2026-12-03); none is from these harnesses, left alone.
+
+**Not verified.**
+- **PGlite is not Supabase's Postgres**; the SQL's real proof on staging is the VERDICT, the anon refusal and V5-V7.
+- **No type check of the function** (no Deno or `tsc` here; `node --check` on the type-stripped source only); the staging
+  deploy and every gate ran the real runtime.
+- **Chromium only**: not WebKit, not a real phone, not the OS file picker.
+- **Never run on production** and not meant to be yet (S5). **Not run with a real week's real invoices**: the gates use
+  the fixture weeks (real invoices with dates moved), not a live Friday.
+- **Only the title is guarded at preview.** Another value the database could refuse (a quantity beyond 2,147,483,647)
+  would make the apply fail whole and say "Could not save the shipment. Nothing was changed."; it is not in any real
+  file and was not built against. Not filed.
+- Analytics' staff toggle hiding `shipment_imported` is read from the code (`filteredEvents()` hides admin-user events by
+  default), not observed in a browser.
