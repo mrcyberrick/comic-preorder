@@ -1,4 +1,4 @@
--- STATUS: staging=PENDING | prod=PENDING
+-- STATUS: staging=APPLIED 2026-12-12 | prod=PENDING
 -- (F105) This line is the applied-state record. A gate that lives only in prose gets missed: update it the moment you
 -- run this file. It is kept on ONE line so /promote-prod step 0 reads both tokens. Production stays PENDING until
 -- session S5 of docs/self-service-shipment-upload.md; /promote-prod step 0 will then block on it, on purpose: the SQL
