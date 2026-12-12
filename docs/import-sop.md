@@ -435,6 +435,19 @@ as `unchanged ×N`. The `_frozen-do-not-use\` sub-folder is not read; leave it a
 - **PRH** → Master Data for each **live** catalog — roughly the last three months, and the newest
   catalog too.
 
+**An old file is refused, not used (F188, scripts `e054d3a`, 2026-12-11).** The script compares the
+files in the folder with each other. A file whose modified time is **more than 6 days older than the
+newest file's** is printed under `⚠️ STALE FILE(S), NOT USED`, with its date and the newest file's
+date, and is read for **nothing**: none of its dates, and none of its codes count as present, so a
+stale PRH month reads as "catalog not pulled" (no signal) rather than as a month whose titles
+vanished. **The fix is to download that file again** and put the new copy in the folder, or take it
+out; there is no override. When a Lunar code appears in both Lunar files, the **All Products
+export's date wins** and the monthly `Lunar_Product_Data_MMYY.csv` supplies only the codes the export
+leaves out (incentive covers), so keep both when you have them. Two same-age files that disagree
+about a code are reported and neither is used for it. This is what stops an 11-25 copy from beating a
+12-10 export (the 2026-12-10 incident, § 13 F188). The run's before-state log lists `files` (used)
+and `stale_files`.
+
 > ⚠️ **Do NOT pull a frozen PRH catalog, even though the script asks for it.** The script's
 > `NEXT RUN` list ranks months by how many reserved codes they hold and **knows nothing about**
 > **freezing** — on 2026-09-18 it listed 2026-05, which is frozen. A frozen catalog reports the

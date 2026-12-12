@@ -1,6 +1,6 @@
 # One weekly catalog step: one set of files, one writer of dates (F188, F187, D4's follow-up)
 
-**STATUS:** PLANNED · plan written 2026-12-11 (Rick: "I agree with the approach. Make the plan ready for a new CLI agent session") · S1 ready for a CLI session; S2 and S3 need Rick's answers to D3-D7 first (§ 4) · scripts repo only (`catalogs\scripts`), plus `docs/import-sop.md` in S3 · no SQL, no web code, no Edge Function · findings=F188 (fixed by S1 and S2), F187 (fixed by S2)
+**STATUS:** IN PROGRESS · plan written 2026-12-11 (Rick: "I agree with the approach. Make the plan ready for a new CLI agent session") · **S1 DONE 2026-12-11 (scripts `main` `e054d3a`, pushed; V1 and V2 green; V7 for S1 is Rick's next real Run C)** · S2 and S3 need Rick's answers to D3-D7 first (§ 4) · scripts repo only (`catalogs\scripts`), plus `docs/import-sop.md` in S3 · no SQL, no web code, no Edge Function · findings=F188 (S1 fixed the file choice; stays OPEN until S2), F187 (fixed by S2)
 
 **Audience:** a CLI agent session working in the private scripts repo, with Rick in the loop for every production run.
 
@@ -212,11 +212,11 @@ Teardown after every staging check: what a check changed is restored and read ba
 
 ### 6a. Completion criteria
 
-**S1**
-- [ ] Merge rules 1-3 in `check-dates.js`, exported and unit-tested; stale section printed.
-- [ ] V1 and V2 green (record the suite count and the staging output's stale section).
-- [ ] Merged to scripts `main` and pushed; `origin/main` confirmed.
-- [ ] `docs/import-sop.md` Run C Step 1 updated; this doc's § 8 Record and STATUS updated; CLAUDE.md's entry and F188's
+**S1** *(all four ticked 2026-12-11; V7 for S1 is still Rick's)*
+- [x] Merge rules 1-3 in `check-dates.js`, exported and unit-tested; stale section printed.
+- [x] V1 and V2 green (record the suite count and the staging output's stale section). *(502/502; § 8.)*
+- [x] Merged to scripts `main` and pushed; `origin/main` confirmed. *(`e054d3a`.)*
+- [x] `docs/import-sop.md` Run C Step 1 updated; this doc's § 8 Record and STATUS updated; CLAUDE.md's entry and F188's
       row updated (F188 stays OPEN until S2: S1 fixes the file choice, not the two writers).
 
 **S2**
@@ -245,4 +245,71 @@ Teardown after every staging check: what a check changed is restored and read ba
 
 ## 8. Record
 
-*(Empty until S1 runs.)*
+### S1: which file wins (F188), 2026-12-11
+
+**What shipped.** Scripts repo `main` `e054d3a` (branch `fix/f188-recheck-file-choice`, fast-forward merged, pushed, `origin/main`
+confirmed equal). Two files: `check-dates.js` (+234 / -53) and the new `test/recheck-file-choice.test.mjs`. No other script, no SQL,
+no web or Edge Function change; the write set, the prompts and the database calls are untouched.
+
+- `chooseIncomingRecords(fileReads)`, pure and exported with `fileKindOf`, `formatStaleFiles`, `formatFileConflicts` and
+  `STALE_FILE_DAYS`. `main()` now reads every file first (name, modified time, kind, month, parsed rows), then asks the chooser.
+- **Rule 2:** a file more than 6 days older than the newest file is stale and read for nothing. **Rule 1:** a Lunar code the
+  all-months export lists takes the export's record, the cancelled placeholder included. **Rule 3:** same kind and month, the
+  newer file wins; a same-age disagreement uses neither and is listed.
+- The section prints as `⚠️  STALE FILE(S), NOT USED`, naming each file, its date, the newest file and its date; no override.
+
+**Where this differs from § 3.1's wording (all decided in the session, none changes the intent).**
+1. The signature is `chooseIncomingRecords(fileReads)`, with no `today`: rule 2 compares files with each other, and § 7's own risk
+   row says it must not use the clock. A `today` argument would have been unused.
+2. The file read carries `rows` (the `readExportRow()` results) and `month` rather than `records`, so cancelled placeholders and
+   presence survive the choice.
+3. **Presence is read from every used file, whoever won the code,** and from no stale file. That is what makes a stale PRH month
+   read as "not supplied" (`suppliedPrhMonths`, `prhCodesByMonth`) and a stale export as "export not supplied"
+   (`lunarCodes` null), which the withdrawal and hand-check code already handle.
+4. A stale file is **not an observation** for the frozen-catalog counters (`seenNow`, the `unchanged ×N` count), so a stale copy
+   cannot move them. The before-state logs now record `files` (used) and `stale_files`.
+5. Rule 3 groups by kind **and month** literally. A PRH code listed in two different months' files keeps the earlier behaviour
+   (the later file in the folder wins, which is the later catalog month by name), so the change is not wider than the rule.
+6. Two exports that disagree at the same age: the code gets **no** date. The monthly file does not step in, because rule 1 says
+   the export lists the code.
+7. The age shown is whole days, rounded, never below 7 (a first `Math.ceil` printed 16 for the real 15-day gap; found in the
+   staging output and fixed before the commit).
+
+**V1 (unit).** Suite **502 / 502** (was 477; +25 in the new file), `node --check check-dates.js` clean. **Negative control, seen red:**
+a scratch copy of `check-dates.js` with the old last-wins merge restored fails **15 of 25** new tests, including the first
+(export listed before the monthly file); the "monthly first" order passes under the old code, which is the order-dependence that
+caused the incident. **Five single-rule mutations of the fix, each seen red on its own tests** (no rule 1: 5; limit `>=`: 1; stale
+files still counted as present: 2; a same-age disagreement guessed: 3; rule 3 ignoring age: 1). The commit message says "14 fail";
+that was the count before the 25th test was added, and the commit was already pushed when it was caught. 15 of 25 is the figure.
+
+**V2 (staging smoke).** `node .\check-dates.js --staging --no-write <scratch copy of ..\recheck\>` (six files, modified times
+preserved: the real December files from 11-24 and 11-25). Output: `STALE FILE(S), NOT USED — 2 file(s)`:
+`2026_12_PRH_metadata_full_active.csv [PRH 2026-12, modified 2026-11-24] — 16 days older than 2026_09_PRH_metadata_full_active.csv
+(2026-12-10)` and `Lunar_Product_Data_1226.csv [Lunar monthly, modified 2026-11-25] — 15 days older ...`; then `20761 incoming
+record(s) across 4 file(s) (2 stale file(s) not read)`. The rest of the report ran as before (36 reserved rows on staging, 11
+stranded, 835 unreserved Lunar corrections listed, 5 absent codes, 0 withdrawal candidates); exit 0; nothing applied.
+**Only staging files were written:** `check-dates-state.staging.json` and `check-dates-log-staging-2026-12-11.json` (`no_write`
+true, `files` = the 4 used, `stale_files` = the 2). **Production's state file hash is unchanged (`7c8126b7e9253b46`) and its 19 logs
+are the same set;** the real `..\recheck\` folder was copied, not touched.
+**⚠️ The plan's "no flip proposed for 1226IM0421" is only vacuously true on staging:** staging's reservations are in 2026-07 to
+2026-10 and it holds no 2026-12 catalog, so the code is not there to flip. **That check was replaced by an offline old-versus-new
+run on the REAL incident files** (no database): old merge `1226IM0421` 2027-02-24, `1226IM0462` 2027-02-17, `1226IM0362` 2027-02-10,
+AVENGERS #4 (`75960621380100411`) 2027-02-10, IRON MAN #17 (`...1711`, `...1741`) 2027-02-17, the six wrong values F188 records;
+new chooser 2027-03-17, 2027-03-17, 2027-02-17 (the export's) and **no record at all** for the PRH codes (their only file is
+stale). So the incident reproduces exactly from the files, and does not with the fix.
+
+**Not verified, stated plainly.** (1) **Production:** V7 for S1 is Rick's next real Run C; nothing here ran against production
+(by design: a production `--no-write` run writes production's state file and counts as a withdrawal observation). (2) **File
+modified times on a real download:** a browser stamps the download time and an Explorer copy keeps the original, but OneDrive
+syncing from another device could change them (§ 7); the compare is between files in one folder, on one machine. (3) The new
+`main()` read loop has no unit test of its own (it needs the database); the staging smoke and the offline run above are its
+evidence. (4) **The real `..\recheck\` folder still holds the two stale December files** (11-24 and 11-25; Rick's interim swap had
+not been done when this ran), so his next Run C would now REFUSE them and print the section: PRH 2026-12's titles then read "catalog
+not pulled" and no December PRH date is checked until a fresh December file is downloaded.
+
+**Observed, not filed.** The state file's freeze tracker labels both Lunar files `Lunar all-months` (`label`, `check-dates.js`
+read loop, unchanged), so a used monthly Lunar file overwrites the export's entry in `seenNow`. Harmless today (the frozen
+warning is PRH-only and needs three unchanged runs); S2 or S3 can label by kind when they touch that loop.
+
+**Finding-ID disposition, in words: no finding ID consumed (this is S1 of F188's fix). F188 stays OPEN: S1 fixes the file choice,
+not the two writers of dates; S2 does. F189 remains the next free finding ID.**
