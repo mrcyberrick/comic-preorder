@@ -1,8 +1,11 @@
--- STATUS: staging=APPLIED 2026-12-12 | prod=PENDING
+-- STATUS: staging=APPLIED 2026-12-12 | prod=APPLIED 2026-12-13
 -- (F105) This line is the applied-state record. A gate that lives only in prose gets missed: update it the moment you
 -- run this file. It is kept on ONE line so /promote-prod step 0 reads both tokens. Production stays PENDING until
 -- session S5 of docs/self-service-shipment-upload.md; /promote-prod step 0 will then block on it, on purpose: the SQL
 -- must reach production BEFORE any client or function that calls it.
+-- 2026-12-13: Rick ran it on production (S5); VERDICT OK (1 overload, SECURITY DEFINER, search_path=public, anon and
+-- authenticated cannot execute, service_role can, 0 public grants, tenants comicstore,rjbookstop). Checked from outside
+-- the same day: an anonymous call to the production RPC is refused 401 / 42501 (the function exists).
 -- =====================================================================
 -- apply_weekly_shipment(): the one-transaction write behind the Import shipment dialog
 -- Plan: docs/self-service-shipment-upload.md § 3.3 and § 5 S3 (F131, first slice). Prepared 2026-12-12.
