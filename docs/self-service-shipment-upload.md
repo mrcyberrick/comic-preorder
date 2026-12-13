@@ -1,6 +1,6 @@
 # Self-service weekly shipment upload (F131, first slice)
 
-**STATUS:** IN PROGRESS · **S1 DONE ON STAGING 2026-12-01** (`import-shipment`, preview only; V1-V4 green; this repo `f0282b1`, scripts `main` `1e7a5aa`) · **S2 BUILT, VERIFIED ON STAGING AND PROMOTED TO PRODUCTION 2026-12-01** (the read-only dialog, `arrivals.html` `0a32268`; V9 green; PR #194 merge `4950c13`; the `import-shipment` function deployed to production the same day); **V10 soak COMPLETE, GREEN 2026-12-11** (Friday 1, 2026-12-04: PRH matched on the day, Lunar on a re-preview of the loaded files, 2026-12-06, "all 107 already loaded, unchanged"; Friday 2, 2026-12-11: both distributors matched on every fact, previewed before the load; § 10 "V10 Friday 1" and "V10 Friday 2"); **S3 BUILT AND VERIFIED ON STAGING 2026-12-12, NOT PROMOTED** (the write path: `docs/sql/2026-12-12-apply-weekly-shipment.sql` applied on staging by Rick, the function's apply mode with the plan-hash check, the Apply / confirm / result dialog, the two V12 additions and a preview refusal for a line whose title cleans to nothing (Rick's call); V5, V6, V7, V9, V12 green; full suite 171 passed, 1 skipped, 0 failed; staging tip `d6d7d17`; § 10 "S3"); **S4 BUILT AND VERIFIED ON STAGING 2026-12-12, NOT PROMOTED** (Step 9 on apply: after the week is written the function runs the import script's arrival pre-flight with F180's keep rule and then closes the reservations, and answers with counts only; the dialog's result says what it did; V8 green against the import script's own Step 9; no SQL; staging code `11e2c8e`; § 10 "S4"); S5 not started (**S5 is the cutover and the only step that touches production**) · staging=2026-12-01 (S1, S2), 2026-12-12 (S3, S4) · prod=2026-12-01 (S1 function, S2 dialog; preview only; the S3 SQL and apply mode and the S4 Step 9 are NOT there) · plan written 2026-12-01 · D1-D8 answered 2026-12-01 (§ 4, all at the recommended defaults) · SQL applied on staging only (S3; S4 adds none) · findings=F131 (advances; stays open)
+**STATUS:** IN PROGRESS · **S1 DONE ON STAGING 2026-12-01** (`import-shipment`, preview only; V1-V4 green; this repo `f0282b1`, scripts `main` `1e7a5aa`) · **S2 BUILT, VERIFIED ON STAGING AND PROMOTED TO PRODUCTION 2026-12-01** (the read-only dialog, `arrivals.html` `0a32268`; V9 green; PR #194 merge `4950c13`; the `import-shipment` function deployed to production the same day); **V10 soak COMPLETE, GREEN 2026-12-11** (Friday 1, 2026-12-04: PRH matched on the day, Lunar on a re-preview of the loaded files, 2026-12-06, "all 107 already loaded, unchanged"; Friday 2, 2026-12-11: both distributors matched on every fact, previewed before the load; § 10 "V10 Friday 1" and "V10 Friday 2"); **S3 BUILT AND VERIFIED ON STAGING 2026-12-12, PROMOTED TO PRODUCTION 2026-12-13 (S5)** (the write path: `docs/sql/2026-12-12-apply-weekly-shipment.sql` applied on staging by Rick, the function's apply mode with the plan-hash check, the Apply / confirm / result dialog, the two V12 additions and a preview refusal for a line whose title cleans to nothing (Rick's call); V5, V6, V7, V9, V12 green; full suite 171 passed, 1 skipped, 0 failed; staging tip `d6d7d17`; § 10 "S3"); **S4 BUILT AND VERIFIED ON STAGING 2026-12-12, PROMOTED TO PRODUCTION 2026-12-13 (S5)** (Step 9 on apply: after the week is written the function runs the import script's arrival pre-flight with F180's keep rule and then closes the reservations, and answers with counts only; the dialog's result says what it did; V8 green against the import script's own Step 9; no SQL; staging code `11e2c8e`; § 10 "S4"); **S5 CUTOVER DONE 2026-12-13, V11 NOT YET** (the production SQL applied by Rick, VERDICT OK; PR #208, merge `30e81c9`, put the write path on production; `import-shipment` redeployed to production, version 2, artifact `a51ccbdd9e6ede0f` equal to the source; Rick: "Keep the stricter behavior; start S5"; `docs/import-sop.md` Run B rewritten; the first real upload, V11, is Rick's next real Friday or midweek delivery; § 10 "S5") · staging=2026-12-01 (S1, S2), 2026-12-12 (S3, S4) · prod=2026-12-01 (S1 function, S2 dialog), 2026-12-13 (the S3 SQL and apply mode, the S4 Step 9 and the dialog's write path; PR #208; function version 2) · plan written 2026-12-01 · D1-D8 answered 2026-12-01 (§ 4, all at the recommended defaults) · SQL applied on staging 2026-12-12 and on production 2026-12-13 (S3; S4 and S5 add none) · findings=F131 (advances; stays open)
 
 Owner finding: `docs/technical-reference.md` § 13 **F131** (catalog import is a single-operator dependency). This plan is
 the **first slice** named there on 2026-10-14 (`docs/weekly-newsletter-architecture.md` § 4 D9): a store admin loads the
@@ -329,7 +329,7 @@ catalog refresh and the re-check into one command. This plan's S3 to S5 do not d
 **S4. Step 9 on apply, on staging** *(DONE 2026-12-12; § 10 "S4")*
 1. § 3.5. V8.
 
-**S5. Cutover**
+**S5. Cutover** *(steps 1 and 2 DONE 2026-12-13; step 3, V11, waits for Rick's first real upload; § 10 "S5")*
 1. The production SQL **before** the client (step 0 of `/promote-prod` blocks on `prod=PENDING`), then Rick's
    `/promote-prod`, then the function redeployed to production.
 2. Rewrite `docs/import-sop.md` Run B: the upload is the normal path; the CLI shipment arguments become the fallback;
@@ -353,7 +353,7 @@ catalog refresh and the re-check into one command. This plan's S3 to S5 do not d
 | V8 | Step 9 parity: from the same state, the arrival writes and the fulfilled count equal the CLI's Step 9; rows already marked `arrived`, `not_arrived`, `damaged` or `not_available` are untouched (F180). | S4 |
 | V9 | UI: real browser at 1350 and 390 px, admin-only (a customer and an impersonating admin see no button), the arrivals admin view's layout shift unchanged, full Playwright suite green on the deployed bytes. | S2, S3 |
 | V10 | Production soak: two real Fridays, preview counts match the CLI's printed counts (Rick reads both). | after S2 |
-| V11 | First real write on production: rows read back; a `--no-write` CLI run of the same files plans no change. | S5 |
+| V11 | First real write on production: rows read back; a `--no-write` CLI run of the same files plans no change. *(Read 2026-12-13: the script's dry run only prints counts and does not compare with the database, so "plans no change" is checked by dropping the same files into the dialog again and reading "already loaded, unchanged"; optionally the dry run's counts equal the preview's. `docs/import-sop.md` Run B, "First upload".)* | S5 |
 | V12 | Dialog additions (S3 step 4): an already-loaded file shows "All N lines are already loaded" on its own row and the headline does not count it as new; with the clock past that week's Tuesday 15:00 UTC (a fixed time injected by the harness, never the real clock), the confirm step and the result both carry the no-email sentence. Each seen red against the S2 bytes first. | S3 |
 
 Teardown after every staging check: rows created by a check are deleted and re-read (0 left). Fixture invoices are never
@@ -390,9 +390,9 @@ A session is done only when every box in its list is ticked (CLAUDE.md § Defini
 - [x] Step 9 on apply; V8 green. *(Function deployed to staging `--no-verify-jwt`, artifact `a51ccbdd9e6ede0f` equal to the commit; V8 32 checks against two identical throwaway shops, the import script's own Step 9 on one and the function on the other, the control seen red; the offline logic harness 37 checks with 13 broken copies each seen red; the dialog harness 80/80 on the deployed page; full suite on the deployed bytes: § 10.)*
 
 **S5**
-- [ ] Production SQL applied first, then `/promote-prod`, then the function redeployed (same checks as S2).
-- [ ] `docs/import-sop.md` Run B rewritten.
-- [ ] V11 green; this doc's STATUS set to COMPLETE; CLAUDE.md and § 13 F131 updated.
+- [x] Production SQL applied first, then `/promote-prod`, then the function redeployed (same checks as S2). *(2026-12-13: SQL VERDICT `OK` and an anonymous call refused 401 / `42501`; PR #208 merge `30e81c9`; served bytes equal to `origin/main` on both hostnames; function version 2, `verify_jwt` OFF by behaviour before and after, artifact `a51ccbdd9e6ede0f` equal to the source; § 10 "S5".)*
+- [x] `docs/import-sop.md` Run B rewritten. *(2026-12-13: the upload first, the script with the two catalog files only, the script's shipment arguments and the "Late file" recipe as the fallback, and a "First upload" check for V11.)*
+- [ ] V11 green; this doc's STATUS set to COMPLETE; CLAUDE.md and § 13 F131 updated. *(CLAUDE.md and § 13 F131 are updated for the cutover, 2026-12-13; V11 and COMPLETE wait for Rick's first real upload on production.)*
 
 ---
 
@@ -1019,3 +1019,78 @@ shows it (2 stay counted).
 - **The scripts' own header comments do not yet point at the new second copy** (scripts repo, not touched this session);
   the rule is in the function header and here.
 - Chromium only.
+
+### S5: the cutover to production (2026-12-13)
+
+The write path went live on production in the plan's order: the SQL first, then the client, then the function.
+Rick's answer to the one open design question, quoted: **"Keep the stricter behavior; start S5"** (the function does not
+close reservations when the arrival check cannot finish, unlike the script). **V11, the first real upload, has not
+happened yet**, so this plan stays IN PROGRESS.
+
+**1. Production SQL (Rick, then checked from outside).** Rick ran `docs/sql/2026-12-12-apply-weekly-shipment.sql` on
+production and pasted the VERDICT: `function_exists` true, `overloads` 1, `security_definer` true,
+`config` `{search_path=public}`, `anon_can_execute` false, `authenticated_can_execute` false, `service_role_can_execute`
+true, `public_grants` 0, `tenants_here` `comicstore,rjbookstop` (so it was production), `verdict` `OK`. Checked by
+behaviour the same day: an anonymous call to the production RPC returns **401 / `42501` "permission denied for function
+apply_weekly_shipment"**, which also shows the function exists (a missing one would read `PGRST202`). The file's STATUS
+line was set to `prod=APPLIED 2026-12-13` (commit `a489494`) so `/promote-prod` step 0 stopped listing it; step 0 then
+listed only the two files whose `prod=APPLIED` sits on a continuation line (the same two as earlier promotions). Step 0b:
+the client never names `apply_weekly_shipment` (only the Edge Function does), so no hard blocker.
+
+**2. The promotion (PR #208).** Branch `feat/shipment-upload-s5-prod`, cut from `origin/main` with `origin/staging`
+merged in (commit `fa13573`, parents `b21a790` and `a489494`). **Scope: nine files, two of them code** (`arrivals.html`
+and `supabase/functions/import-shipment/index.ts`), seven docs; **no `app.js`, `config.js`, `style.css` or migration**.
+Asserted per file on the merge result: `arrivals.html` and the function equal staging's copy; `app.js`, `mylist.html`
+and `admin.html` are identical on both branches, so `merge=ours` had nothing to discard. `config.js` equal to
+`origin/main` (production ref x1, staging ref x0); `supabase/migrations/` still 2 files; the PR file list re-read **on
+GitHub itself** matched, MERGEABLE, the Cloudflare check passed. **Rick merged it as a merge commit, 2026-12-13
+16:31:57Z, `30e81c9`.** *(His first "PR merged" message came before he had merged it; GitHub still showed it OPEN and
+`main` unmoved, so nothing was deployed until `main` carried the merge. The state was read from GitHub, not taken from
+the message.)*
+
+**3. Served bytes, both production hostnames.** On `pulllist.app` and `rjbookstop.pulllist.app`, `arrivals.html`
+(`fb4e207957cfe40a`, **the bytes the staging suite ran on**), `app.js`, `config.js`, `style.css`, `catalog`, `mylist`,
+`admin`, `subscriptions`, `settings`, `analytics` and `account` are byte-identical to `origin/main` (CR-stripped
+sha256/16, plain URLs, found on the second poll). Markers in the served `arrivals.html` on both: `apply_available` x3,
+`Yes, load` x2, `step9` x3; `config.js` production ref x1, staging ref x0.
+
+**4. The function.** Before: version 1 (deployed 2026-12-01), `verify_jwt` read **OFF by behaviour** (an unauthenticated
+POST and a POST with a malformed bearer both return the function's own `{"error":"Unauthorized"}`, while the control
+`approve-customer`, which has it ON, returns the gateway's `UNAUTHORIZED_INVALID_JWT_FORMAT`). A copy of what production
+ran was downloaded first: `07e55d5019712cc0`, equal to the source at `b21a790`, so **rollback is a redeploy of that source
+with `--no-verify-jwt`**. The deploy source was `git archive origin/main supabase` exported to a scratch folder
+(`a51ccbdd9e6ede0f`, equal to `origin/main` and to `origin/staging`), and `supabase functions deploy import-shipment
+--project-ref <production> --no-verify-jwt --use-api` ran from it. After: **version 2 ACTIVE (2026-12-13 16:33:40 UTC)**,
+the same probes unchanged (`Unauthorized` x2, control still the gateway's message), GET 405, OPTIONS 200, and the
+downloaded artifact hashes **`a51ccbdd9e6ede0f`, equal to the source**.
+
+**5. Write-smoke deliberately skipped, and why.** The promoted code diff (`arrivals.html` and the function) has no added
+or removed line naming `Preorders.`, `toggleReserve` or a `preorders` insert or delete, so it does not touch the customer
+reserve path (read from the diff, not assumed). **The agent has no production account, so the production dialog and its
+new Load button have not been seen by the agent, and the apply has never been run on production.** That is V11.
+
+**6. Documents.** `docs/import-sop.md` Run B is rewritten (the upload is the normal path; the script runs with the two
+catalog files only; the script's shipment arguments and the old "Late file" recipe are the fallback; a "First upload" box
+and check for V11). `technical-reference.md` gains § 6.12 (`apply_weekly_shipment`) and a row in the § 6 index, and
+F131's entry a 2026-12-13 bullet.
+
+**A slip of mine, stated plainly.** After the merge I ran `git merge --ff-only origin/main` on local `staging`, which
+moved it onto `main`'s history and brought the two prod-only `supabase/migrations/` files (and production's `config.js`)
+onto it, which this repo's rule says never to do. I saw it in the command's own output, checked that there was no
+uncommitted work and that **no commit existed on local `staging` that was on neither `origin/main` nor `origin/staging`**,
+and reset local `staging` to `origin/staging` (`a489494`). Nothing was pushed. The rule going forward: a promotion flows
+into `main` only; local `staging` is never fast-forwarded to it.
+
+**V11 as read for production (2026-12-13).** The gate says "rows read back; a `--no-write` CLI run of the same files plans
+no change". The script's dry run only prints counts and does not compare with the database (read from `import.js`), so
+the check that can show "no change" is the dialog's own preview. V11 is therefore: (1) the week's rows read back on This
+Week; (2) the same files dropped into the dialog again preview as **already loaded, unchanged**; (3) optionally, the
+script's `--no-write` counts equal the preview's, as in V10. `docs/import-sop.md` Run B, "First upload", says this.
+
+**Not verified.**
+- **Production has never run the apply or Step 9 through the function.** The first real upload is V11 and is Rick's: the
+  next Friday's files (2026-12-18) or a midweek PRH delivery. Step 9 acts on every open past-on-sale reservation of the
+  shop, so that first apply will also mark and close reservations (as Friday's script run does).
+- The function's failure paths on a real database (proven against its own source with a fake one), WebKit or a real phone.
+- That Analytics' staff toggle hides `shipment_imported` (read from the code, not observed); it will first be visible
+  after the first production apply.

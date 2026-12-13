@@ -1211,6 +1211,7 @@ trigger function — no valid RPC return type) regardless of grants.
 | `get_ordered_codes()` | ✅ | ✅ | 6.8 |
 | `resolve_tenant_by_slug()` | ✅ | ✅ | 6.9 |
 | `get_account_activity()` | ✅ | ✅ | 6.10 |
+| `apply_weekly_shipment()` | ✅ | ✅ (2026-12-13) | 6.12 |
 | ~~`claim_paper_account()`~~ | ❌ dropped | ❌ dropped | 6.7 |
 
 ⚠️ **Corrected 2026-08-18 (F92 closed).** The prior version of this table (dated
@@ -1229,6 +1230,8 @@ the arithmetic undercounts by one because the 2026-08-10 "eleven" was itself an
 OpenAPI enumeration that already excluded any trigger function; this pg_proc
 read is the first one exhaustive enough to include `preorders_block_ordered_delete()`
 at all. See § 13 F92.
+
+*(The table above was last re-read live 2026-08-18. Functions added since are described in their own sections: 6.11 `admin_move_reservations()` (2026-10-11) and 6.12 `apply_weekly_shipment()` (2026-12-12 on staging, 2026-12-13 on production), and are not counted in "thirteen".)*
 
 Listed by category with signature, security mode, and purpose.
 
@@ -1686,6 +1689,25 @@ Moves the **open** (unfulfilled) reservations on one catalog listing to another,
 - **Does not:** touch the target's dates (the weekly recheck corrects them once it holds a reservation), move fulfilled reservations, or cross distributors.
 - **Grants:** `EXECUTE` to `authenticated`; `REVOKE ALL FROM PUBLIC, anon` (F124). Verified by behaviour on staging 2026-10-11: anon 401, non-admin 403, admin 200.
 - **Caller:** `admin.html`, the "Move reservations…" dialog (Ordering → By Distributor).
+
+### 6.12 Weekly shipment apply (service role only)
+
+#### `apply_weekly_shipment(p_tenant_id uuid, p_prh_rows jsonb, p_lunar_rows jsonb) → jsonb`
+
+```
+LANGUAGE plpgsql SECURITY DEFINER  SET search_path = public
+```
+
+Writes one week's `weekly_shipment` rows for **one shop** in one transaction. Added 2026-12-12 by F131's first slice (`docs/sql/2026-12-12-apply-weekly-shipment.sql`, plan `docs/self-service-shipment-upload.md` § 3.3). **Applied on staging 2026-12-12 and on production 2026-12-13 (Rick; VERDICT `OK`: one overload, `search_path=public`, anon and authenticated cannot execute, service role can, 0 public grants; an anonymous call to the production function is refused 401 / `42501`, which also shows it exists).** Returns `{prh_upserted, lunar_deleted, lunar_inserted, dates}`.
+
+- **Who may call it: `service_role` only.** The `import-shipment` Edge Function calls it after it has checked that the caller is an admin and has taken the shop from the caller's own profile. `p_tenant_id` is trusted because only the service role can pass it; a `tenant_id` inside a JSON row is ignored. Grants: `REVOKE ALL ... FROM PUBLIC, anon, authenticated` (F124) and `GRANT EXECUTE ... TO service_role`.
+- **Does:** PRH rows (delivery invoice) `INSERT ... ON CONFLICT (tenant_id, distributor, upc, on_sale_date) DO UPDATE`, so a quantity is **replaced, not added to** and loading a file twice is safe. Lunar rows (code invoice): **deletes the shop's `Lunar` rows for each on-sale date present in `p_lunar_rows`, then inserts the new ones**, the same as the import script, but as one transaction (the script does the delete and the insert as two requests).
+- **Refuses, writing nothing (each raises):** a NULL tenant; either argument not a JSON array; a row missing its title, quantity or on-sale date; two rows for the same key in one call.
+- **One apply at a time per shop:** a transaction-scoped advisory lock keyed on the tenant.
+- **Caller:** the Edge Function `import-shipment` (`mode: "apply"`, which needs the preview's `plan_hash`: a changed plan answers 409, a blocked one 422), reached from the **Import shipment** dialog on `arrivals.html`. The function then runs the import script's Step 9 for the shop (the arrival check with F180's keep rule, then `auto_fulfill_past_on_sale`), which is **not** part of this SQL function.
+- **Rollback, needing no deploy:** `DROP FUNCTION public.apply_weekly_shipment(uuid, jsonb, jsonb);`. The function then answers "could not save" and nothing is written.
+
+*(Added to § 6 on 2026-12-13, the day it reached production. See § 13 F131.)*
 
 ---
 
@@ -4679,6 +4701,7 @@ reasoning — only the disposition changed, not the diagnosis.
   - **(c) ⬜** — deferred, not refused: it belongs wherever the Founding Partner offer is written down, and per Rick's 2026-08-29 direction (“small features for now”) that launch is not the next track. Nothing is lost by waiting, since no cohort tenant exists to set an expectation with.
 - **2026-10-14 — first slice named, no code.** Planning the multi-shop newsletter (`docs/weekly-newsletter-architecture.md` § 4, D9), Rick decided the newsletter's content stays the shop's own **shipment invoice**, so the multi-shop newsletter waits on a **self-service weekly shipment upload**. Rick confirmed he is moving toward self-service import later, so that upload is the natural **first slice of this finding**: a weekly invoice is roughly 60 to 120 rows against ~11,700 catalog rows, so the volume question above does not apply to it, and one upload would feed the bagging list, This Week, the reconciliation and the newsletter. The monthly catalog import, dimension 4 and the open terms-of-use question below are unchanged. Still **Open**, no plan doc for the upload itself. *(Superseded 2026-12-01: see the next bullet.)*
 - **2026-12-01 — the first slice is IN PROGRESS: S1 and S2 are PROMOTED TO PRODUCTION 2026-12-01 (PR #194; the function was deployed there the same day) and the two-Friday soak is running; S3 to S5 not started: `docs/self-service-shipment-upload.md`.** *(This bullet read "PLANNED, NOT STARTED" until S1 ran.)* S1 is the preview-only `import-shipment` function (parity with the import script, 83/0 on its harness); S2 is the read-only Import shipment dialog on `arrivals.html` for the store admin, with no Apply button. Rick kept the weekly catalog load (the plan's D4), so the weekly CLI run stays. The design: an **Import shipment** dialog on `arrivals.html`'s Store Manager view; a new Edge Function `import-shipment` (preview, then apply; tenant from the caller's profile); a new SQL function `apply_weekly_shipment` (one transaction, service_role only); Step 9 on apply. Read-only first, with a two-Friday production soak against Rick's normal Run B before any write path. It addresses dimensions 1 to 3 for the **weekly shipment only**: a store admin can load a week without the CLI, the `.env` or the service-role key. **Dimension 4 (one store's distributor access for the catalog) and the terms question are untouched**, and the weekly CLI run still carries the subscriber catch-up and the `usage_events` purge until a follow-up (the plan's D4). Email intake was considered and parked the same day (Rick confirmed the distributor emails match the shipping invoice; it would feed this same function after the plan's D5). Still **Open**.
+- **2026-12-13 — the first slice is LIVE ON PRODUCTION: S3 (the write path), S4 (Step 9 on apply) and the S5 cutover (PR #208, merge `30e81c9`). The first real upload (V11) is still ahead, so the finding stays Open.** Rick applied `apply_weekly_shipment` on production first (VERDICT `OK`, `technical-reference.md` § 6.12), then merged the promotion, then `import-shipment` was redeployed to production (version 2, `--no-verify-jwt`, read OFF by behaviour before and after; the downloaded artifact `a51ccbdd9e6ede0f` equals the source and staging's). A store admin can now preview and load a week's Lunar and PRH invoices from **This Week > Import shipment**; the function then runs Step 9 for the shop and answers with counts only. One deliberate difference from the script (Rick, 2026-12-13, "keep the stricter behavior"): if the arrival check cannot finish, the reservations are not closed. Dimensions 1 to 3 above are now addressed for the **weekly shipment**; the weekly script run stays with the two catalog files for the catalog refresh, the subscriber catch-up and the usage purge (plan D4, `docs/weekly-catalog-step.md`), and dimension 4 and the terms question are untouched. `docs/import-sop.md` Run B is rewritten around the upload. Record: plan § 10 "S5".
 - **One open question, flagged and deliberately not researched** (restated here because it belongs to this finding, not to the runbook): whether populating other retailers' systems from **one** retailer account's catalog download is permitted under Lunar's and PRH's terms. Never checked. **Do not read its absence from the runbook as clearance** — it becomes a real question at tenant N+1, not today.
 - **Where:** `catalogs/scripts/import.js` (`TENANT_ID` at line 76; service-role auth throughout) and `import-staging.js` — **private scripts repo, working tree local-only**. Catalog source files: `catalogs/*.csv`, downloaded manually from the distributor portals. **No file in this repo changes.**
 - **Related:** **`docs/phase-5.5-second-tenant-onboarding.md` § 1.5** (the original un-filed flag). **F105** / **F106** (same failure shape — a constraint living only where no session would find it). **`docs/phase-6-self-service-signup.md`** — the Phase 6 stub gates going-live on a catalog import but never specifies *who runs it*; this finding is that unstated assumption. **F75** (why service-role credentials are `.env`-only and local — the constraint that makes dimension 2 non-negotiable).

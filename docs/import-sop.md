@@ -1,11 +1,11 @@
 # Import SOP — Catalog & Shipment Data
 
-**STATUS:** REFERENCE · created 2026-09-06 · updated 2026-12-06 (the catalog-email prompt guidance now matches Rick's practice: weekly `y` reminders, new month loaded a week early with `n` and announced on the next weekly run) · earlier: 2026-11-21 (the F164 "confirm there is no second tenant" pre-import check retired; the import reads only this shop's rows since 2026-11-14) · earlier: 2026-11-14 (Run B gains "Late file: one or two titles after the weekly run", the way to load one extra PRH delivery file without redoing the week; its first use was 2026-11-14) · earlier: 2026-11-12 (added "A note on using the dashboard while an import runs"; a note, not a rule) · earlier: 2026-10-29 (brought current with the scripts after the 2026-11 import: the import no longer publishes the newsletter feed (F135 S4), so Run B loses its `.env` and feed steps; Run C gains the 2026-10-19 sections (unreserved Lunar corrections under a second prompt, likely recodes, the hand-check list, confirm-to-mark) and its per-environment state file; the Order Deadline and Maintenance Mode are in the dashboard header in Ordering mode, not Settings; dry-run artifacts and the 14-day hold noted in Run A) · earlier: 2026-10-27 (added **Run E**, placing the monthly distributor order, written for someone new to the system, and a "New to the system?" primer; checked against `admin.html` on `staging` the same day) · earlier: 2026-10-09 (any number of shipment files per run; F165 S1 retired the automatic withdrawal mark; F165 S2 report and the recheck-folder rules; later the same day: the F164 pre-import check, handling for the F122 "PINNED" report, and recovery from a dead feed token) · earlier: 2026-09-18 (F157 zero-row guard; F159 frozen-catalog warning)
+**STATUS:** REFERENCE · created 2026-09-06 · updated 2026-12-13 (**Run B: the week's shipment is now loaded from the app, This Week > Import shipment; the script runs weekly with the two catalog files only, and its shipment arguments and the "Late file" recipe are the fallback.** The first real upload, V11, is not yet recorded) · earlier: 2026-12-06 (the catalog-email prompt guidance now matches Rick's practice: weekly `y` reminders, new month loaded a week early with `n` and announced on the next weekly run) · earlier: 2026-11-21 (the F164 "confirm there is no second tenant" pre-import check retired; the import reads only this shop's rows since 2026-11-14) · earlier: 2026-11-14 (Run B gains "Late file: one or two titles after the weekly run", the way to load one extra PRH delivery file without redoing the week; its first use was 2026-11-14) · earlier: 2026-11-12 (added "A note on using the dashboard while an import runs"; a note, not a rule) · earlier: 2026-10-29 (brought current with the scripts after the 2026-11 import: the import no longer publishes the newsletter feed (F135 S4), so Run B loses its `.env` and feed steps; Run C gains the 2026-10-19 sections (unreserved Lunar corrections under a second prompt, likely recodes, the hand-check list, confirm-to-mark) and its per-environment state file; the Order Deadline and Maintenance Mode are in the dashboard header in Ordering mode, not Settings; dry-run artifacts and the 14-day hold noted in Run A) · earlier: 2026-10-27 (added **Run E**, placing the monthly distributor order, written for someone new to the system, and a "New to the system?" primer; checked against `admin.html` on `staging` the same day) · earlier: 2026-10-09 (any number of shipment files per run; F165 S1 retired the automatic withdrawal mark; F165 S2 report and the recheck-folder rules; later the same day: the F164 pre-import check, handling for the F122 "PINNED" report, and recovery from a dead feed token) · earlier: 2026-09-18 (F157 zero-row guard; F159 frozen-catalog warning)
 **Audience:** whoever runs the import. Assumes portal logins and a working `.env` (see F131).
 **Scope:** the short, followable version. The *why* behind each step, and every warning-sign
 narrative, lives in `docs/monthly-catalog-refresh.md` — that file stays canonical for
 **reasoning**; this file is canonical for **sequence**.
-**Last checked against the scripts:** scripts repo `main` at `6de0c5f` (read 2026-10-29; was `3ef4b89` on 2026-10-09). If
+**Last checked against the scripts:** scripts repo `main` at `6de0c5f` (read 2026-10-29; was `3ef4b89` on 2026-10-09); Run B's shipment prompt and the place of Step 9 were re-read at `28862de` on 2026-12-13. If
 `git log` in the scripts folder shows newer commits to `import.js`, `import-staging.js` or
 `check-dates.js`, re-check the prompts table and the Run C report sections before trusting this file.
 
@@ -51,7 +51,7 @@ monthly distributor order, which is done in the website rather than with a scrip
 | # | Run | When | Script | Manual steps |
 |---|---|---|---|---|
 | A | Monthly catalog refresh | Once a month, when both new CSVs land | `import.js` | **9** |
-| B | Weekly shipment import | Every shipment week, once its invoices are out (lately Fridays) and **before the Tuesday newsletter send (cron 21:00 UTC)**. A late PRH delivery file after that (one or two titles): see Run B, **Late file** | `import.js` | **3** |
+| B | Weekly shipment | Every shipment week, once its invoices are out (lately Fridays). **The upload has the Tuesday deadline: before the arrivals email (15:00 UTC) and the newsletter send (cron 21:00 UTC).** A late PRH delivery file: upload it the same way (Run B, **Late file**) | the **Import shipment** dialog on This Week, then `import.js` with the **catalog files only**. The script's shipment arguments are the fallback | **4** |
 | C | Weekly date re-check | Fri or Sat | `check-dates.js` | **3** |
 | D | A product code changed (Lunar recode) | When Run C or the Never Arrived panel shows a reserved code that the distributor replaced | store admin: screens only (D0 to D3); operator: one SQL block to carry the reservation across (D4) | **4 per customer** (UI) |
 | E | **Place the monthly distributor order** | Once a month, after the customer Order Deadline passes, before the FOC dates you are ordering, and **before** Run A (Run A's new-month import closes the month) | none: the website only (admin dashboard + each distributor's retailer site) | **12** |
@@ -296,39 +296,152 @@ Run E step E10).
 
 ---
 
-## RUN B — Weekly shipment import (3 steps)
+## RUN B — Weekly shipment (4 steps)
 
-The shipment path lives inside the same script, so you still pass the **current month's**
-catalog files. That re-upserts the catalog in place, which is safe and expected.
+**Since 2026-12-13 the week's shipment invoices are loaded from the app, not the script.** Any admin
+of the shop opens **This Week**, presses **Import shipment**, adds the week's files, reads the preview
+and loads them. The script is still run weekly, but with **the two catalog files only** (Step 3): it
+still does the catalog refresh, the subscriber catch-up and the usage-log purge (plan D4,
+`docs/self-service-shipment-upload.md`). Its shipment arguments are now the **fallback**, kept below
+for a week when the upload cannot be used.
 
-> **The import does not publish the newsletter any more (F135 S4, scripts `fc044f9`, 2026-10-13).**
-> The `weekly-pull-feed` repo's own Tuesday workflow builds the feed from the database and sends it;
-> a read-only Monday preflight warns if the week is empty. So there is no `.env` edit for an ad-hoc
-> or catch-up shipment, no feed line to check, and no token to keep alive: an old week's invoice can
-> no longer republish a past newsletter. *(Until 2026-10-29 this run had five steps, including
-> "comment out `GITHUB_TOKEN_PULL_FEED` for an ad-hoc import", "check the feed line" and "restore
-> `.env`". Those are retired; the `GITHUB_TOKEN_PULL_FEED` line is gone from `.env` and the tokens
-> were deleted on 2026-10-21.)* **Run the import before Tuesday's send** (cron 21:00 UTC, often
-> starting a few hours late), because the send reads whatever shipment rows are loaded.
+**The upload is the step with the Tuesday deadline.** Tuesday's arrivals email (15:00 UTC) and the
+newsletter send (cron 21:00 UTC, often a few hours late) read the shipment rows the upload writes.
+Do the upload first, then the script (Step 3), so the script's own fulfil step sees the week.
+
+> **FIRST UPLOAD (V11): read this once.** The upload has been used for previews on two real Fridays
+> (V10) and its write path has been proven on staging, but **it has not yet written on production**.
+> The first real week you load this way, also do the check at the end of Step 2, and then record what
+> you saw in `docs/self-service-shipment-upload.md` § 10 ("V11"). Delete this box when that is done.
+
+> **The import does not publish the newsletter (F135 S4, scripts `fc044f9`, 2026-10-13).** The
+> `weekly-pull-feed` repo's own Tuesday workflow builds the feed from the database and sends it; a
+> read-only Monday preflight warns if the week is empty. If Tuesday's email looks wrong, look at that
+> workflow's run, not here.
 
 ### 1. Get every invoice file for the week
 - **Lunar** — the numbered code invoice (first line is just digits). One per week.
 - **PRH** — one **delivery-detail** file *per delivery* (first line starts `Delivery Number`).
   A week can have several deliveries; the week of 2026-10-05 had three.
 
-> **Pass all of the week's files in the one run — any number, any order.** Format is detected from
-> the file's contents, not its name. Since 2026-10-04 there is no two-file limit, and no placeholder
-> file is needed when a week has only one distributor's invoice.
+> **Put all of the week's files in the one upload — any number, any order.** Format is detected from
+> the file's contents, not its name.
 >
-> **Why together:** quantities for the same title are *summed* across the files in one run, but a
-> later run *replaces* what an earlier run stored (PRH rows merge on UPC + on-sale date; the Lunar
-> code invoice deletes that on-sale date's rows and re-inserts them). A title split across two
-> deliveries is only right if both files go in the same run — a later run with just one of them
-> overwrites the other's quantity instead of adding to it. Titles in only one file are unaffected.
-> **One late PRH file after the week is already loaded** is a different case, and has its own
-> recipe: see **Late file** at the end of this run.
+> **Why together:** quantities for the same title are *summed* across the files in one upload, but a
+> later upload *replaces* what an earlier one stored (PRH rows merge on UPC + on-sale date; the Lunar
+> code invoice deletes that on-sale date's Lunar rows and re-inserts them). A title split across two
+> deliveries is only right if both files go in the same upload. The preview names every Lunar row it
+> would replace and every title whose quantity would change, so read those lines before loading.
 
-### 2. Run the import: the two catalog files, then every shipment file
+### 2. Upload the week
+1. Sign in at `https://pulllist.app/` as an admin and open **This Week** (the Store Manager view; the
+   button is not shown while you are viewing as a customer).
+2. Press **⇪ Import shipment**. Drop the week's files into the window, or press **Choose files**.
+3. **Read the preview.** Nothing is saved yet (the window says so). It shows, for each file, what it is
+   and how many lines; then the books that would be loaded, the ones already loaded unchanged, any whose
+   quantity would change, any Lunar rows that would be replaced, titles that match nothing in the
+   catalog, and, if that week's arrivals email has already gone, **"Customers will not get an arrivals
+   email for these books this week."**
+   - A file marked **red** is refused, with its reason. Remove or replace it: the files are read
+     together, so there is no preview while one is red.
+   - A file that says **"All N lines are already loaded"** is almost certainly last week's file.
+4. Press **Load N books**, then **Yes, load**. Wait for **Saved.** Until then nothing is written. The
+   whole week is written in one step: if it fails, none of it is.
+5. **Read the result.** It says what was loaded, then what Step 9 did for the shop's reservations:
+   - **N reservations closed**: titles now past their on-sale date.
+   - **N reservations past their on-sale date have no shipment record**: nothing loaded so far shows
+     they arrived. Check them on **Order Follow-Up** (Customers mode). This is the same list the
+     script prints as "about to be marked fulfilled".
+   - A red note saying the check or the closing **could not finish** is safe: the week is loaded and
+     nothing is lost. Reservations are closed at the next load (upload or script).
+   Press **Done**. The This Week page behind the window reloads and shows the week.
+
+> **Step 9 acts on every open past-on-sale reservation of the shop, not only the books in the upload**
+> (as the script's Step 9 always did). It keeps any mark a person already set (Received, Didn't arrive,
+> Damaged, Can't get it). An unmarked reservation becomes **arrived** when a loaded shipment row covers
+> it, otherwise **unknown**, and an **unknown** one can rise to arrived. Then it closes what is past its
+> on-sale date and has evidence, or is more than 14 days past (F155).
+
+**If the load fails** the window says "Nothing was changed" or shows an error, and nothing was written.
+Press **Preview again**. If it fails again, use the fallback below and tell Claude what the message said.
+
+**First upload only (V11): check it landed.**
+1. **This Week** now lists the week's books (the Store Manager grid), and the reconciliation panel's
+   "Not in shipment" list looks right for the week.
+2. Press **⇪ Import shipment** again and drop **the same files**. The preview must say every line is
+   **already loaded, unchanged**, with nothing to add and no quantity change. That is the app's check
+   that a second run would change nothing.
+3. Optional, and the way V10 compared the two paths: a script dry run of the same files,
+   `node .\import.js <the two catalog files> <the week's shipment files> --no-write`, prints the same
+   row counts (`Format A (PRH delivery): N rows`, `N/N matched to catalog`, and the Lunar count) as the
+   preview did. The dry run only prints counts; it does not compare with the database.
+
+### 3. Run the script with the catalog files only
+```powershell
+node .\import.js "..\Lunar_Product_Data_1226.csv" "..\2026_12_PRH_metadata_full_active.csv"
+```
+Substitute the current month's two catalog files (the month the database is on, which changes after
+each Run A). **Pass no shipment files.** The script then asks
+`Do you have shipment invoices to import this run? (y/n)`: answer **`n`**.
+
+Confirm the month at the prompt (it is the **current** month, so only an upsert refresh runs). The
+notification email is your call: **`y`** sends the catalog email to every customer as a reminder to check
+My List and the order deadline, and is how a new month is announced (see the prompt table, "Send catalog
+notification email"); **`n`** sends nothing.
+
+> **The F157 catalog check still runs.** If one of the two catalog files is wrong, the run aborts before
+> it writes anything. That no longer delays the shipment (the upload does not depend on it); reuse the
+> current month's files you already imported rather than re-downloading on the day.
+
+### 4. Read what it printed
+- The F157 per-distributor counts and the reports from Run A, Step 6 print here too (a same-month
+  refresh); the `PINNED` one is the one to act on.
+- **The two catalog files you pass here no longer change any date on a title that already exists**
+  (F188 S2, scripts `28862de`, 2026-12-11). You will see `🗂️ N new row(s) (dates written), M existing
+  row(s) (dates left to the date step, Run C)` and, if the files disagree with the database,
+  `📌 ... NOT changed by this import, left to the date step`. Those lines are information; **Run C is
+  where the dates get corrected.** A new Lunar listing carrying the 1/1/1901 "cancelled" placeholder is
+  listed under `⛔ ... NOT loaded (F187)` rather than inserted.
+- **Step 9 runs again here**, with the week already loaded by the upload. It is safe to run twice: it
+  keeps every mark a person set (F180) and closes only what is still open. Its
+  `N already marked (...), kept as marked (F180)` line is information.
+- There are no shipment lines (no row counts, no `contributed 0 rows`): the shipment was not passed.
+- **Free promos are dropped on purpose** in both paths (F172, since 2026-10-23): a Lunar row with
+  `Retail` 0, or with `Total` or `Discounted Price` exactly 0 (a 100%-discounted giveaway such as an
+  ashcan), is not loaded, so it is not on the store grid or the newsletter even though it is in the box.
+
+**Optional:** see what was reserved but did not arrive:
+```powershell
+node .\reconcile-shipment.js
+node .\reconcile-shipment.js --week=2026-07-08 --out=reconcile.csv
+```
+Read-only, never writes.
+
+### Late file: one or two titles after the week is loaded (rewritten 2026-12-13)
+
+A **PRH delivery file** that turns up after you already uploaded the week (an extra or late delivery,
+often one or two titles): **upload it the same way, on its own.** You do not redo the week.
+- Drop only the late file into **⇪ Import shipment**. PRH rows merge on UPC + on-sale date, so only a
+  row with the **same UPC and on-sale date** as one already loaded is touched. If the preview lists the
+  title under **quantity changes**, the new file would **replace** that row's quantity, not add to it:
+  put that week's earlier delivery file in the same upload so the quantities add.
+- **Do not upload a Lunar file on its own.** A Lunar code invoice deletes every Lunar row for its
+  on-sale date and re-inserts; the preview names the rows it would remove. A Lunar invoice always goes
+  in with the week's full Lunar invoice.
+- Load it **before Tuesday's arrivals email (15:00 UTC) and newsletter send**. After that the preview
+  and the result say customers will not get the arrivals email for those books this week.
+- The script's old "Late file" recipe (which needed a step 1 SQL check, the two catalog files, a dry run
+  and an `n` to the email) is kept under **Fallback** below.
+
+---
+
+### Fallback: load the shipment with the script (how Run B worked until 2026-12-13)
+
+Use this only when the upload cannot be used (it will not open, or a preview or load fails twice).
+The script is the same one, and the result is the same rows. **Pass all of the week's shipment files in
+the one run, after the two catalog files.**
+
+#### Fallback A. Run the import: the two catalog files, then every shipment file
 ```powershell
 node .\import.js "..\Lunar_Product_Data_1126.csv" "..\2026_11_PRH_metadata_full_active.csv" "..\Shipment-detail-LUNAR.csv" "..\Shipment-detail-PRH.csv"
 ```
@@ -357,7 +470,7 @@ files that already loaded is safe. A file that yields no rows is called out by n
 > means a bad catalog file delays the shipment import, so reuse the current month's files you
 > already imported rather than re-downloading on the day.
 
-### 3. Read what it printed
+#### Fallback B. Read what it printed
 - The F157 per-distributor counts and the reports from Run A, Step 6 print here too (a same-month
   refresh); the `PINNED` one is the one to act on.
 - **The two catalog files you pass here no longer change any date on a title that already exists**
@@ -381,7 +494,7 @@ node .\reconcile-shipment.js --week=2026-07-08 --out=reconcile.csv
 ```
 Read-only, never writes.
 
-### Late file: one or two titles after the weekly run (added 2026-11-14)
+#### Fallback C. Late file with the script: one or two titles after the weekly run (added 2026-11-14)
 
 Use this when a **PRH delivery file** turns up after you already ran Run B for the week (an extra or
 late delivery, often one or two titles) and you want to load just that file. You do **not** redo the
@@ -397,8 +510,8 @@ SELECT * FROM weekly_shipment WHERE on_sale_date = 'YYYY-MM-DD' ORDER BY distrib
 - It **is** in the result: the new file would **replace** that row's quantity, not add to it. Put
   that week's earlier delivery file in the same run, so the quantities add (Step 1's rule above).
 
-Also do the **second-tenant check** at the top of this document (the F164 check applies to every
-import), and load the file **before Tuesday's newsletter send**, as for any Run B.
+Load the file **before Tuesday's arrivals email (15:00 UTC) and newsletter send**, as for any Run B.
+*(The second-tenant check this line used to name was retired 2026-11-21.)*
 
 **2. Dry run, then the real run.** Pass the current month's two catalog files (the script needs them,
 there is no shipment-only mode), then **only** the late file:
@@ -888,7 +1001,7 @@ every listed title as ordered. Type `none`, or the numbers of the titles you did
 
 ---
 
-## Answering the prompts (Run A Step 5 / Run B Step 2)
+## Answering the prompts (Run A Step 5 / Run B Step 3)
 
 Up to seven questions. Three are conditional guards that appear only when something looks wrong.
 The shipment question is skipped when shipment files are given on the command line.
@@ -900,7 +1013,7 @@ The shipment question is skipped when shipment files are given on the command li
 | `LUNAR ITEM CODE / CONFIRMED MONTH MISMATCH … type "yes"` | **STOP.** The Lunar codes' embedded month disagrees with what you typed. This is the exact shape of a past incident that mislabelled a whole file. |
 | `CROSS-MONTH COLLISION … type "yes"` | **STOP.** Signature of a file already imported once under the wrong month. |
 | `Record these as ordered?` (new month only) | Enter = confirm all. `none` = skip all. Or comma-separated numbers to **exclude** those. |
-| `Do you have shipment invoices to import this run? (y/n)` | Only asked when no shipment files were on the command line. `n` for a catalog-only run. `y` then **one path per line** (every delivery for the week), a blank line to finish. |
+| `Do you have shipment invoices to import this run? (y/n)` | Only asked when no shipment files were on the command line. **`n` on the weekly run now that the shipment is uploaded (Run B).** `y` only for the script fallback, then **one path per line** (every delivery for the week), a blank line to finish. |
 | `Send catalog notification email to all customers? (y/n)` | Rick's practice (2026-12-06): load the new monthly catalog (Run A) about a week early with **`n`**, then answer **`y`** on the next weekly run (Run B) to announce it. On other weekly runs **`y`** is often used to remind customers to review My List and the order deadline. **`n`** on a late-file run and on older-month backfills. *(Until 2026-12-06 this read "`y` only on a genuine new-month refresh, `n` on shipment runs", which never matched practice.)* |
 
 **The three "type yes to continue" guards are stop signs, not speed bumps.** Each one exists
@@ -944,10 +1057,11 @@ Re-running is safe. Specifically:
   reservation links survive.
 - **Auto-reserve** detects existing reservations and skips them.
 - **New-month sequence** fires only when the import month is *greater* than what's in the DB.
-- **Shipment import** is safe to re-run for the same week — **with all of that week's files.** A
-  later run holding only some of them replaces a shared title's stored quantity instead of adding
-  to it (Run B, Step 1). A single late PRH file is safe when its titles are not already loaded
-  for that on-sale date (Run B, **Late file**).
+- **Shipment import** (the upload or the script) is safe to re-run for the same week — **with all of
+  that week's files.** A later run holding only some of them replaces a shared title's stored quantity
+  instead of adding to it (Run B, Step 1). A single late PRH file is safe when its titles are not
+  already loaded for that on-sale date (Run B, **Late file**); the preview says so before anything is
+  written. Loading the same files twice changes nothing.
 
 If a notification email errors, the catalog import still succeeded — re-run with the same files
 and answer the email prompt again.
@@ -980,6 +1094,7 @@ same time. It matters most during Run A's closing-cycle step, which reads the wh
 | `FATAL: ... missing from .env` | A required variable is absent. See `.env.example` for the names |
 | `FATAL: SUPABASE_URL_PROD does not point at the production Supabase project` | The `.env` points at the wrong project. The script refuses rather than writing to the wrong database |
 | `A CATALOG FILE PRODUCED NO RECORDS (F157)` | **The run aborted before writing anything — nothing was changed.** One of the two catalog files yielded zero usable records. Almost always the wrong file, an empty export, or a changed export format. Note that *raw* rows can look plausible while every row fails: the message prints both counts. Re-download the named file and run again. There is no override, and that is deliberate |
+| **Import shipment** shows a red file, "No preview while a file is marked red", or "Nothing was changed" | A red file is refused with its reason (wrong download, repeated delivery, empty file). Remove or replace it, because the week's files are read together. "Nothing was changed" means a load failed and **none** of the week was written (one step): press **Preview again**, and use the script fallback if it repeats |
 | `Unrecognized shipment format` | The file isn't a Lunar code invoice or a PRH delivery invoice. Check you downloaded the invoice, not a summary |
 | `❌ Shipment file not found` or `❌ … repeats …`, then `Skipping shipment import` | A path is wrong, or two paths are the same delivery. **Nothing was read or written for the shipment.** Fix the list and run again with every file for the week |
 | `⚠️ … contributed 0 rows` | That file parsed to nothing. Usually the wrong download, or a summary rather than the invoice. The other files still loaded, so re-run with the right file **and** the rest of the week's files |
