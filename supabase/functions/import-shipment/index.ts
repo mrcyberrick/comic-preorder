@@ -1,13 +1,26 @@
 /**
- * import-shipment — admin-only Edge Function: PREVIEW a week's distributor
- * shipment invoices (F131, first slice; docs/self-service-shipment-upload.md).
+ * import-shipment — admin-only Edge Function: PREVIEW and APPLY a week's
+ * distributor shipment invoices (F131, first slice;
+ * docs/self-service-shipment-upload.md).
  *
  * Request body:
  *   { mode: 'preview', files: [{ name, text }], include_rows?: boolean }
+ *   { mode: 'apply',   files: [{ name, text }], plan_hash: string }
  *
- * PREVIEW ONLY (session S1). This file holds no write of any kind: every
- * database request is a plain read, and no stored procedure is called. The
- * apply mode is session S3.
+ * PREVIEW (session S1) reads only. APPLY (session S3) re-reads the same files,
+ * rebuilds the plan, and refuses with 409 unless its hash equals the one the
+ * preview returned, so a week that changed under the admin is never written
+ * blind. The only write in this file is ONE call to the SQL function
+ * apply_weekly_shipment (docs/sql/2026-12-12-apply-weekly-shipment.sql), which
+ * does the whole week in a single transaction and is executable by the service
+ * role only, plus one usage_events row. Once the week is written, APPLY runs
+ * the import scripts' Step 9 for this shop (session S4): the arrival pre-flight
+ * (F115, with F180's keep rule) and then auto_fulfill_past_on_sale. A failure
+ * there never undoes the week: the shipment rows are already saved and Step 9
+ * can be run again at any time (here, or by the import script).
+ *
+ * `apply_available: true` in a preview answer is what tells the page it may
+ * show an Apply button. A deployment without the apply mode never sends it.
  *
  * Auth: in-body, as convert-paper-customer does for its admin modes. The
  * caller's token is checked with /auth/v1/user, then that user's own profile
@@ -31,11 +44,24 @@
  *   - a failed database read is an error (the CLI warns and carries on, which
  *     would show matched titles as unmatched);
  *   - a code or barcode holding anything but letters, digits, - and _ is sent
- *     to the database as a quoted literal.
+ *     to the database as a quoted literal;
+ *   - Step 9 returns counts only, never titles or customers (the script prints
+ *     them), and if the arrival check cannot finish it does NOT close the
+ *     reservations: closing is what makes an unmarked title look as if it
+ *     arrived, so the check must run first. The script closes them anyway.
+ *
+ * A SECOND COPY, FOR STEP 9: the code between the STEP 9 markers ports
+ * classifyArrivalOutcomes, planArrivalOutcomeWrites, arrivalOutcomePatchUrl,
+ * writeArrivalOutcomes and the title count from import.js / import-staging.js
+ * (reportUnverifiedFulfillments, and the auto_fulfill_past_on_sale call in
+ * main). ANY CHANGE TO HOW THE IMPORT CLASSIFIES OR WRITES ARRIVAL OUTCOMES IS
+ * MADE IN BOTH PLACES IN THE SAME SESSION, AND playwright/shipment-upload-s4-logic.mjs
+ * (scripts folder) IS RUN.
  *
  * Privacy: invoices carry the shop's costs. Nothing from a file is ever logged:
  * not its text, not a row, not a price, not a parser error message (csv-parse
- * quotes the offending value). Errors name the file and the line number.
+ * quotes the offending value). Errors name the file and the line number. The
+ * usage event this function writes holds counts, dates and invoice numbers only.
  *
  * Required env vars: SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY.
  */
@@ -416,7 +442,7 @@ async function readExistingShipment(db: Db, tenantId: string, dates: string[]): 
 // ── The per-file report (plan § 3.1 step 2) ──────────────────────────────────
 
 type Problem = {
-  code: 'empty_file' | 'repeated_name' | 'repeated_number' | 'unrecognised' | 'unreadable' | 'bad_date' | 'no_books'
+  code: 'empty_file' | 'repeated_name' | 'repeated_number' | 'unrecognised' | 'unreadable' | 'bad_date' | 'empty_title' | 'no_books'
   message: string
   line?: number
 }
@@ -428,6 +454,10 @@ type FileReport = {
   rows:         number
   promos:       number
   without_date: number          // lines with no in-store date: not loaded (as the CLI)
+  // True when every line of this file that would be loaded is already loaded
+  // with the same quantity (S3: "is this last week's file?"). Set only once the
+  // plan has been compared with the database; false on a refused file.
+  already_loaded: boolean
   problem:      Problem | null
 }
 
@@ -445,7 +475,8 @@ function inspectFiles(files: { name: string; text: string }[]) {
 
   return files.map((f, i) => {
     const report: FileReport = {
-      name: f.name, distributor: null, number: null, rows: 0, promos: 0, without_date: 0, problem: null,
+      name: f.name, distributor: null, number: null, rows: 0, promos: 0, without_date: 0,
+      already_loaded: false, problem: null,
     }
     const refuse = (problem: Problem) => { report.problem = report.problem ?? problem }
 
@@ -493,6 +524,19 @@ function inspectFiles(files: { name: string; text: string }[]) {
           const line = parsed.rowLines[bad]
           refuse({ code: 'bad_date', line, message: `Line ${line}: the on-sale date could not be read.` })
         }
+        // S3: a line the parser keeps (its raw title is not blank) can still clean
+        // to nothing, e.g. a title of only "&nbsp;" or "<br>". weekly_shipment.title
+        // is NOT NULL, so that one line would make the whole apply fail and roll
+        // back, with no way for the admin to see which line. The CLI's batch of 100
+        // fails the same way. Refuse at preview, naming the line (line number only:
+        // no file content is ever echoed). Only a line that would be loaded counts:
+        // one with no in-store date never reaches the table. Deliberately stricter
+        // than the parser, which is not changed (two-copies rule, plan § 3.6).
+        const blank = parsed.rows.findIndex(r => r.on_sale_date !== null && r.title === null)
+        if (blank !== -1) {
+          const line = parsed.rowLines[blank]
+          refuse({ code: 'empty_title', line, message: `Line ${line}: the title is empty once formatting codes are removed.` })
+        }
         if (report.rows - report.without_date === 0) {
           const left = parsed.promos
             ? ` (${parsed.promos} free promo line${parsed.promos === 1 ? ' was' : 's were'} left out)`
@@ -511,6 +555,15 @@ function inspectFiles(files: { name: string; text: string }[]) {
 const lunarKey = (itemCode: string | null, date: string | null) => `${itemCode}||${date}`
 const prhKey   = (upc: string | null, date: string | null) => `${upc}||${date}`
 
+// A built row's identity as the builders collapse lines: PRH on upc, Lunar on
+// upc else item_code (F83). A normalized file line maps to the built row it was
+// collapsed into by the same key, which is how a file is told it is all loaded.
+const prhBuildKey   = (upc: string | null, date: string | null) => `P|${upc}||${date}`
+const lunarBuildKey = (upc: string | null, itemCode: string | null, date: string | null) =>
+  `L|${upc || itemCode}||${date}`
+
+type RowStatus = 'new' | 'unchanged' | 'changed'
+
 function comparePreview(prhRows: BuiltRow[], lunarRows: BuiltRow[], existing: ExistingRow[]) {
   const prhOnFile   = new Map<string, ExistingRow[]>()
   const lunarOnFile = new Map<string, ExistingRow[]>()
@@ -528,20 +581,27 @@ function comparePreview(prhRows: BuiltRow[], lunarRows: BuiltRow[], existing: Ex
   let unchanged = 0
   const changes: unknown[] = []
   const touched = new Map<string, number>()          // existing id -> quantity
+  const status  = new Map<string, RowStatus>()       // built-row identity -> verdict
 
-  const judge = (row: BuiltRow, found: ExistingRow[] | undefined) => {
-    if (!found) { newRows++; return }
+  const judge = (buildKey: string, row: BuiltRow, found: ExistingRow[] | undefined) => {
+    if (!found) { newRows++; status.set(buildKey, 'new'); return }
     const oldQuantity = found.reduce((sum, e) => sum + e.quantity, 0)
     for (const e of found) touched.set(e.id, e.quantity)
-    if (oldQuantity === row.quantity) { unchanged++; return }
+    if (oldQuantity === row.quantity) { unchanged++; status.set(buildKey, 'unchanged'); return }
+    status.set(buildKey, 'changed')
     changes.push({
       distributor: row.distributor, title: row.title, upc: row.upc, item_code: row.item_code,
       on_sale_date: row.on_sale_date, old_quantity: oldQuantity, new_quantity: row.quantity,
     })
   }
 
-  for (const row of prhRows)   judge(row, prhOnFile.get(prhKey(row.upc, row.on_sale_date)))
-  for (const row of lunarRows) judge(row, lunarOnFile.get(lunarKey(row.item_code, row.on_sale_date)))
+  for (const row of prhRows) {
+    judge(prhBuildKey(row.upc, row.on_sale_date), row, prhOnFile.get(prhKey(row.upc, row.on_sale_date)))
+  }
+  for (const row of lunarRows) {
+    judge(lunarBuildKey(row.upc, row.item_code, row.on_sale_date), row,
+      lunarOnFile.get(lunarKey(row.item_code, row.on_sale_date)))
+  }
 
   // A Lunar upload replaces every Lunar row on each of its dates: name the ones
   // that are loaded now and are not in this upload.
@@ -556,7 +616,7 @@ function comparePreview(prhRows: BuiltRow[], lunarRows: BuiltRow[], existing: Ex
     }
   }
 
-  return { newRows, unchanged, changes, replaced, touched }
+  return { newRows, unchanged, changes, replaced, touched, status }
 }
 
 const copies = (rows: BuiltRow[]) => rows.reduce((sum, r) => sum + r.quantity, 0)
@@ -580,15 +640,16 @@ async function planHash(rows: BuiltRow[], touched: Map<string, number>): Promise
   return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('')
 }
 
-async function preview(db: Db, tenantId: string, files: { name: string; text: string }[], includeRows: boolean) {
+// The plan both modes share: parse, match, compare with what is loaded, hash.
+// Preview returns it; apply recomputes it and writes only if the hash is the
+// one the admin saw.
+async function makePlan(db: Db, tenantId: string, files: { name: string; text: string }[]) {
   const inspected = inspectFiles(files)
   const reports   = inspected.map(f => f.report)
 
   // All or nothing, as the CLI: a week read from only some of its files would
   // look complete while missing deliveries.
-  if (reports.some(r => r.problem)) {
-    return { mode: 'preview', can_apply: false, files: reports, summary: null, plan_hash: null }
-  }
+  if (reports.some(r => r.problem)) return { blocked: true as const, reports }
 
   // Route by physical identifier, NOT by distributor label (as the CLI).
   const allShip    = inspected.flatMap(f => f.rows)
@@ -602,7 +663,18 @@ async function preview(db: Db, tenantId: string, files: { name: string; text: st
 
   const dates    = [...new Set(built.map(r => r.on_sale_date as string))].sort()
   const existing = await readExistingShipment(db, tenantId, dates)
-  const plan     = comparePreview(prhRows, lunarRows, existing)
+  const compare  = comparePreview(prhRows, lunarRows, existing)
+
+  // Is a whole file already loaded? Each line that would be loaded is mapped to
+  // the built row it was collapsed into; the file is "all loaded" when every
+  // one of those rows is already there with the same quantity.
+  for (const f of inspected) {
+    const keys = f.rows.filter(r => r.on_sale_date).map(r =>
+      !r.item_code && r.upc ? prhBuildKey(r.upc, r.on_sale_date)
+        : r.item_code       ? lunarBuildKey(r.upc, r.item_code, r.on_sale_date)
+        : null)
+    f.report.already_loaded = keys.length > 0 && keys.every(k => k !== null && compare.status.get(k) === 'unchanged')
+  }
 
   const summary = {
     rows:             built.length,
@@ -610,10 +682,10 @@ async function preview(db: Db, tenantId: string, files: { name: string; text: st
     prh:              { rows: prhRows.length,   copies: copies(prhRows) },
     lunar:            { rows: lunarRows.length, copies: copies(lunarRows) },
     dates,
-    new_rows:         plan.newRows,
-    unchanged:        plan.unchanged,
-    quantity_changes: plan.changes,
-    lunar_replaced:   plan.replaced,
+    new_rows:         compare.newRows,
+    unchanged:        compare.unchanged,
+    quantity_changes: compare.changes,
+    lunar_replaced:   compare.replaced,
     unmatched:        built.filter(r => !r.catalog_id).map(r => ({
       distributor: r.distributor, title: r.title, upc: r.upc, item_code: r.item_code,
       on_sale_date: r.on_sale_date, quantity: r.quantity,
@@ -623,18 +695,311 @@ async function preview(db: Db, tenantId: string, files: { name: string; text: st
   }
 
   return {
+    blocked: false as const,
+    inspected, reports, prhRows, lunarRows, built, summary,
+    hash: await planHash(built, compare.touched),
+  }
+}
+
+async function preview(db: Db, tenantId: string, files: { name: string; text: string }[], includeRows: boolean) {
+  const plan = await makePlan(db, tenantId, files)
+  if (plan.blocked) {
+    return { mode: 'preview', apply_available: true, can_apply: false, files: plan.reports, summary: null, plan_hash: null }
+  }
+  return {
     mode: 'preview',
+    // Only a function that has the apply mode says this; the page shows its
+    // Apply button on this field alone.
+    apply_available: true,
     can_apply: true,
-    files: reports,
-    summary,
-    plan_hash: await planHash(built, plan.touched),
+    files: plan.reports,
+    summary: plan.summary,
+    plan_hash: plan.hash,
     // For the parity harness (plan § 3.6): the parsed and built rows themselves.
     // They hold nothing the caller did not upload, plus this shop's catalog ids.
     ...(includeRows
-      ? { rows: { normalized: inspected.map(f => ({ name: f.report.name, rows: f.rows })),
-                  built: { prh: prhRows, lunar: lunarRows } } }
+      ? { rows: { normalized: plan.inspected.map(f => ({ name: f.report.name, rows: f.rows })),
+                  built: { prh: plan.prhRows, lunar: plan.lunarRows } } }
       : {}),
   }
+}
+
+// ── The apply (plan § 3.3; session S3) ───────────────────────────────────────
+
+const SHIPMENT_CHANGED = 'The shipment data changed since your preview. Preview again.'
+
+// The database refused or failed the write: the SQL function is one
+// transaction, so nothing was changed.
+class ApplyFailed extends Error { constructor() { super('apply failed') } }
+// No answer came back at all: the write may or may not have landed.
+class ApplyUnconfirmed extends Error { constructor() { super('apply unconfirmed') } }
+
+type ApplyResult = { prh_upserted: number; lunar_deleted: number; lunar_inserted: number; dates: string[] }
+
+async function applyRows(db: Db, tenantId: string, prh: BuiltRow[], lunar: BuiltRow[]): Promise<ApplyResult | null> {
+  let res: Response
+  try {
+    res = await fetch(`${db.url}/rest/v1/rpc/apply_weekly_shipment`, {
+      method: 'POST',
+      headers: { ...db.headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_tenant_id: tenantId, p_prh_rows: prh, p_lunar_rows: lunar }),
+    })
+  } catch {
+    console.error('import-shipment: apply got no answer')
+    throw new ApplyUnconfirmed()
+  }
+  if (!res.ok) {
+    // Status only: an error body can echo values from the uploaded file.
+    console.error('import-shipment: apply refused', res.status)
+    throw new ApplyFailed()
+  }
+  // The write has committed by now. A reply that cannot be read must not turn a
+  // saved week into an error, so it becomes null and the page falls back to the
+  // plan's own counts.
+  return await res.json().catch(() => null) as ApplyResult | null
+}
+
+// Counts, dates and invoice numbers only. No titles, no prices.
+async function logShipmentImported(db: Db, tenantId: string, userId: string, meta: Record<string, unknown>) {
+  try {
+    const res = await fetch(`${db.url}/rest/v1/usage_events`, {
+      method: 'POST',
+      headers: { ...db.headers, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+      body: JSON.stringify({ user_id: userId, tenant_id: tenantId, event_type: 'shipment_imported', metadata: meta }),
+    })
+    if (!res.ok) console.error('import-shipment: could not log the event', res.status)
+  } catch {
+    console.error('import-shipment: could not log the event')
+  }
+}
+
+// ── STEP 9: port of the import scripts — BEGIN ───────────────────────────────
+// The weekly import ends with two things (plan § 3.5): record, for every open
+// reservation whose title is past its on-sale date, whether the shipment shows
+// it arrived (F115), then close those reservations (auto_fulfill_past_on_sale).
+// The first must run before the second: closing is what makes a title that
+// never came look as if it did.
+
+type OpenReservation = {
+  id: string
+  arrival_outcome: string | null
+  catalog: { id: string; distributor: string; item_code: string | null; upc: string | null } | null
+}
+type ShipmentEvidence = { catalog_id: string | null; upc: string | null; item_code: string | null }
+type Outcome = { id: string; arrival_outcome: 'arrived' | 'unknown' }
+
+// TWO OUTCOMES ONLY, 'arrived' or 'unknown', NEVER 'not_arrived': no shipment
+// line is not proof a book did not come, and only a person may say it did not.
+// Evidence is the F76 three-key match (catalog_id / upc / item_code).
+function classifyArrivalOutcomes(open: OpenReservation[], shipment: ShipmentEvidence[]): Outcome[] {
+  const catalogIds = new Set(shipment.map(s => s.catalog_id).filter(Boolean))
+  const upcs       = new Set(shipment.map(s => s.upc).filter(Boolean))
+  const itemCodes  = new Set(shipment.map(s => s.item_code).filter(Boolean))
+  return open.map(p => {
+    const c = p.catalog || ({} as Partial<NonNullable<OpenReservation['catalog']>>)
+    const covered = (c.id && catalogIds.has(c.id)) ||
+                    (c.upc && upcs.has(c.upc)) ||
+                    (c.item_code && itemCodes.has(c.item_code))
+    return { id: p.id, arrival_outcome: covered ? 'arrived' : 'unknown' }
+  })
+}
+
+// F180: a status that is already set is somebody's decision and is never
+// replaced. Only a NULL ("not yet judged") or 'unknown' row may be written, and
+// 'unknown' only ever rises to 'arrived'. Any other value, including one added
+// to the CHECK constraint later, is kept.
+function planArrivalOutcomeWrites(open: OpenReservation[], outcomes: Outcome[]) {
+  const current = new Map(open.map(p => [p.id, p.arrival_outcome ?? null]))
+  const writes: Outcome[] = []
+  const kept: { id: string; arrival_outcome: string }[] = []
+  for (const o of outcomes) {
+    const now = current.has(o.id) ? current.get(o.id)! : null
+    if (now !== null && now !== 'unknown') { kept.push({ id: o.id, arrival_outcome: now }); continue }
+    if (now === o.arrival_outcome) continue
+    writes.push(o)
+  }
+  return { writes, kept }
+}
+
+// F180: the same rule, enforced by the database. The write matches only rows
+// that are still NULL or 'unknown', so a mark an admin makes between the read
+// and the write survives.
+const ARRIVAL_WRITE_BATCH = 100
+function arrivalOutcomePath(ids: string[]): string {
+  return `preorders?id=in.(${ids.join(',')})&or=(arrival_outcome.is.null,arrival_outcome.eq.unknown)&select=id`
+}
+
+// Every row, paged: the 1000-row cap has silently truncated reads before.
+async function readAll<T>(db: Db, path: string, what: string): Promise<T[]> {
+  const all: T[] = []
+  for (let offset = 0; ; offset += PAGE_SIZE) {
+    const page = await readRows<T>(db, `${path}&order=id.asc&limit=${PAGE_SIZE}&offset=${offset}`, what)
+    all.push(...page)
+    if (page.length < PAGE_SIZE) return all
+  }
+}
+
+// What Step 9 did, as counts: no title, customer or price leaves this function.
+type Step9 = {
+  checked: boolean                 // the arrival check ran to the end
+  open_past_on_sale: number        // open reservations on a title past its on-sale date
+  no_shipment_record: number       // of those not already marked: nothing shows they arrived
+  titles_without_record: number    // the same, counted by title
+  marked: { arrived: number; unknown: number }
+  kept: number                     // already marked by someone: left as marked (F180)
+  kept_by_value: Record<string, number>
+  changed_since_read: number       // marked by someone between the read and the write: left alone
+  closed: number | null            // reservations auto_fulfill_past_on_sale closed; null = it did not run
+  problem: 'check' | 'close' | null
+}
+
+class ArrivalWriteFailed extends Error { constructor() { super('arrival write failed') } }
+
+async function writeArrivalOutcomes(db: Db, writes: Outcome[], tally: Step9) {
+  const byOutcome = new Map<Outcome['arrival_outcome'], string[]>()
+  for (const o of writes) {
+    if (!byOutcome.has(o.arrival_outcome)) byOutcome.set(o.arrival_outcome, [])
+    byOutcome.get(o.arrival_outcome)!.push(o.id)
+  }
+  let refused = false
+  for (const [outcome, ids] of byOutcome) {
+    for (let i = 0; i < ids.length; i += ARRIVAL_WRITE_BATCH) {
+      const chunk = ids.slice(i, i + ARRIVAL_WRITE_BATCH)
+      const res = await fetch(`${db.url}/rest/v1/${arrivalOutcomePath(chunk)}`, {
+        method: 'PATCH',
+        headers: { ...db.headers, 'Content-Type': 'application/json', Prefer: 'return=representation' },
+        body: JSON.stringify({ arrival_outcome: outcome }),
+      })
+      if (!res.ok) {
+        // Status only, and carry on with the other batches as the script does.
+        console.error('import-shipment: arrival write refused', res.status)
+        refused = true
+        continue
+      }
+      const changed = await res.json().catch(() => null)
+      if (Array.isArray(changed)) {
+        tally.marked[outcome] += changed.length
+        tally.changed_since_read += chunk.length - changed.length
+      }
+    }
+  }
+  if (refused) throw new ArrivalWriteFailed()
+}
+
+async function closePastOnSale(db: Db, tenantId: string): Promise<number | null> {
+  const res = await fetch(`${db.url}/rest/v1/rpc/auto_fulfill_past_on_sale`, {
+    method: 'POST',
+    headers: { ...db.headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ p_tenant_id: tenantId }),
+  })
+  if (!res.ok) {
+    console.error('import-shipment: closing refused', res.status)
+    throw new Error('close refused')
+  }
+  const count = await res.json().catch(() => null)
+  return typeof count === 'number' ? count : null
+}
+
+// Never throws and never undoes the week: the shipment rows are already saved.
+async function runStep9(db: Db, tenantId: string): Promise<Step9> {
+  const out: Step9 = {
+    checked: false, open_past_on_sale: 0, no_shipment_record: 0, titles_without_record: 0,
+    marked: { arrived: 0, unknown: 0 }, kept: 0, kept_by_value: {}, changed_since_read: 0,
+    closed: null, problem: null,
+  }
+
+  // 1. The arrival check.
+  try {
+    // UTC, deliberately: this mirrors auto_fulfill_past_on_sale's
+    // `on_sale_date < CURRENT_DATE`, and CURRENT_DATE is UTC on Supabase.
+    const today = new Date().toISOString().split('T')[0]
+    const open = await readAll<OpenReservation>(db,
+      `preorders?tenant_id=eq.${tenantId}&fulfilled=eq.false` +
+      `&select=id,arrival_outcome,catalog!inner(id,distributor,item_code,upc,on_sale_date)` +
+      `&catalog.on_sale_date=lt.${today}`,
+      'the open reservations')
+    out.open_past_on_sale = open.length
+
+    if (open.length) {
+      const shipment = await readAll<ShipmentEvidence>(db,
+        `weekly_shipment?tenant_id=eq.${tenantId}&select=catalog_id,upc,item_code`, 'the shipment table')
+
+      // Classify once; the write and the counts both read from this one call.
+      const outcomes = classifyArrivalOutcomes(open, shipment)
+      const { writes, kept } = planArrivalOutcomeWrites(open, outcomes)
+
+      out.kept = kept.length
+      for (const k of kept) out.kept_by_value[k.arrival_outcome] = (out.kept_by_value[k.arrival_outcome] || 0) + 1
+
+      // Kept rows are left out of "nothing shows it arrived": somebody has decided them.
+      const keptIds = new Set(kept.map(k => k.id))
+      const unverified = new Set(outcomes.filter(o => o.arrival_outcome === 'unknown' && !keptIds.has(o.id)).map(o => o.id))
+      out.no_shipment_record = unverified.size
+      out.titles_without_record = new Set(
+        open.filter(p => unverified.has(p.id)).map(p => {
+          const c = p.catalog
+          return `${c?.distributor}||${c?.item_code || c?.upc || c?.id}`
+        })).size
+
+      await writeArrivalOutcomes(db, writes, out)
+    }
+    out.checked = true
+  } catch {
+    out.problem = 'check'
+    // Not closed: see the header. The script's Step 9 closes them on its next run.
+    return out
+  }
+
+  // 2. Close the reservations whose title is past its on-sale date.
+  try {
+    out.closed = await closePastOnSale(db, tenantId)
+  } catch {
+    out.problem = 'close'
+  }
+  return out
+}
+
+// ── STEP 9: port of the import scripts — END ─────────────────────────────────
+
+async function apply(db: Db, tenantId: string, userId: string,
+                     files: { name: string; text: string }[], sentHash: unknown) {
+  // The hash is the proof the admin looked at THIS plan. Without one there is
+  // nothing to compare, so nothing is written.
+  if (typeof sentHash !== 'string' || !/^[0-9a-f]{64}$/.test(sentHash)) {
+    return { status: 400, body: { error: 'Preview the files first. Nothing was changed.', mode: 'apply', applied: false } }
+  }
+
+  const plan = await makePlan(db, tenantId, files)
+  if (plan.blocked) {
+    return { status: 422, body: {
+      error: 'A file has a problem, so nothing was changed.', mode: 'apply', applied: false, files: plan.reports } }
+  }
+  if (plan.hash !== sentHash) {
+    return { status: 409, body: { error: SHIPMENT_CHANGED, mode: 'apply', applied: false, plan_changed: true } }
+  }
+
+  const result = await applyRows(db, tenantId, plan.prhRows, plan.lunarRows)
+
+  await logShipmentImported(db, tenantId, userId, {
+    files:      plan.reports.length,
+    invoices:   plan.reports.map(r => ({ distributor: r.distributor, number: r.number })),
+    dates:      plan.summary.dates,
+    rows:       plan.summary.rows,
+    copies:     plan.summary.copies,
+    prh_rows:   plan.summary.prh.rows,
+    lunar_rows: plan.summary.lunar.rows,
+    new_rows:   plan.summary.new_rows,
+    unchanged:  plan.summary.unchanged,
+    quantity_changes: plan.summary.quantity_changes.length,
+    lunar_replaced:   plan.summary.lunar_replaced.length,
+    unmatched:  plan.summary.unmatched.length,
+  })
+
+  // Step 9 (plan § 3.5). The week is saved and logged; whatever happens here is
+  // reported in the answer and never turns this into an error.
+  const step9 = await runStep9(db, tenantId)
+
+  return { status: 200, body: { mode: 'apply', applied: true, result, summary: plan.summary, files: plan.reports, step9 } }
 }
 
 // ── Request ──────────────────────────────────────────────────────────────────
@@ -663,6 +1028,10 @@ async function readBodyCapped(req: Request, cap: number): Promise<string | null>
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
+
+  // Set once an apply has started, so an unexpected error cannot claim that
+  // nothing was changed after the write may have landed.
+  let applying = false
 
   try {
     const SUPABASE_URL     = Deno.env.get('SUPABASE_URL')
@@ -705,8 +1074,8 @@ Deno.serve(async (req) => {
       return json({ error: 'Invalid request body' }, 400)
     }
 
-    if (body?.mode !== 'preview') {
-      return json({ error: 'Only a preview is available. Nothing was changed.' }, 400)
+    if (body?.mode !== 'preview' && body?.mode !== 'apply') {
+      return json({ error: 'Say whether to preview or apply. Nothing was changed.' }, 400)
     }
 
     const files = body.files
@@ -723,14 +1092,35 @@ Deno.serve(async (req) => {
     const totalBytes = files.reduce((sum, f) => sum + encoder.encode(f.text).byteLength, 0)
     if (totalBytes > MAX_TOTAL_BYTES) return json({ error: TOO_BIG }, 413)
 
+    if (body.mode === 'apply') {
+      applying = true
+      const out = await apply(db, tenantId, userData.id as string, files, body.plan_hash)
+      return json(out.body, out.status)
+    }
     return json(await preview(db, tenantId, files, body.include_rows === true))
 
   } catch (err) {
     if (err instanceof ReadFailed) {
       return json({ error: `Could not read ${err.what}. Nothing was changed; try again.` }, 500)
     }
+    if (err instanceof ApplyFailed) {
+      return json({ error: 'Could not save the shipment. Nothing was changed.', mode: 'apply', applied: false }, 500)
+    }
+    if (err instanceof ApplyUnconfirmed) {
+      // The write may have landed: do not claim otherwise.
+      return json({
+        error: 'Lost contact with the database before it answered. Preview the files again to see what is loaded.',
+        mode: 'apply', applied: false, unconfirmed: true,
+      }, 502)
+    }
     // The error's name only: a message can carry text from the upload.
     console.error('import-shipment: unexpected error', err instanceof Error ? err.name : typeof err)
+    if (applying) {
+      return json({
+        error: 'Something went wrong while saving. Preview the files again to see what is loaded.',
+        mode: 'apply', applied: false, unconfirmed: true,
+      }, 500)
+    }
     return json({ error: 'Could not preview the shipment. Nothing was changed.' }, 500)
   }
 })
