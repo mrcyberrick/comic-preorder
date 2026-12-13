@@ -1087,6 +1087,8 @@ the check that can show "no change" is the dialog's own preview. V11 is therefor
 Week; (2) the same files dropped into the dialog again preview as **already loaded, unchanged**; (3) optionally, the
 script's `--no-write` counts equal the preview's, as in V10. `docs/import-sop.md` Run B, "First upload", says this.
 
+**Gate scheduled (2026-12-13):** V11 needs real new invoices, so it cannot be earlier than Friday 2026-12-18 (weekday checked from the system); reminder: one-time routine `trig_01VXxFxfDEtz6w5MCuwD6svP` (13:00 UTC = 8:00 AM Eastern) and Google Calendar event `cquurcn79kdvs91hd95obiap5o` (popup at 8:00, email an hour before). Both only remind; neither acts.
+
 **Not verified.**
 - **Production has never run the apply or Step 9 through the function.** The first real upload is V11 and is Rick's: the
   next Friday's files (2026-12-18) or a midweek PRH delivery. Step 9 acts on every open past-on-sale reservation of the
