@@ -1,6 +1,6 @@
 # Self-service weekly shipment upload (F131, first slice)
 
-**STATUS:** IN PROGRESS · **S1 DONE ON STAGING 2026-12-01** (`import-shipment`, preview only; V1-V4 green; this repo `f0282b1`, scripts `main` `1e7a5aa`) · **S2 BUILT, VERIFIED ON STAGING AND PROMOTED TO PRODUCTION 2026-12-01** (the read-only dialog, `arrivals.html` `0a32268`; V9 green; PR #194 merge `4950c13`; the `import-shipment` function deployed to production the same day); **V10 soak COMPLETE, GREEN 2026-12-11** (Friday 1, 2026-12-04: PRH matched on the day, Lunar on a re-preview of the loaded files, 2026-12-06, "all 107 already loaded, unchanged"; Friday 2, 2026-12-11: both distributors matched on every fact, previewed before the load; § 10 "V10 Friday 1" and "V10 Friday 2"); **S3 BUILT AND VERIFIED ON STAGING 2026-12-12, NOT PROMOTED** (the write path: `docs/sql/2026-12-12-apply-weekly-shipment.sql` applied on staging by Rick, the function's apply mode with the plan-hash check, the Apply / confirm / result dialog, the two V12 additions and a preview refusal for a line whose title cleans to nothing (Rick's call); V5, V6, V7, V9, V12 green; full suite 171 passed, 1 skipped, 0 failed; staging tip `d6d7d17`; § 10 "S3"); S4-S5 not started (**S4 next: Step 9 on apply**; S5 is the cutover and the only step that touches production) · staging=2026-12-01 (S1, S2), 2026-12-12 (S3) · prod=2026-12-01 (S1 function, S2 dialog; preview only; S3 SQL and apply mode NOT there) · plan written 2026-12-01 · D1-D8 answered 2026-12-01 (§ 4, all at the recommended defaults) · SQL applied on staging only (S3) · findings=F131 (advances; stays open)
+**STATUS:** IN PROGRESS · **S1 DONE ON STAGING 2026-12-01** (`import-shipment`, preview only; V1-V4 green; this repo `f0282b1`, scripts `main` `1e7a5aa`) · **S2 BUILT, VERIFIED ON STAGING AND PROMOTED TO PRODUCTION 2026-12-01** (the read-only dialog, `arrivals.html` `0a32268`; V9 green; PR #194 merge `4950c13`; the `import-shipment` function deployed to production the same day); **V10 soak COMPLETE, GREEN 2026-12-11** (Friday 1, 2026-12-04: PRH matched on the day, Lunar on a re-preview of the loaded files, 2026-12-06, "all 107 already loaded, unchanged"; Friday 2, 2026-12-11: both distributors matched on every fact, previewed before the load; § 10 "V10 Friday 1" and "V10 Friday 2"); **S3 BUILT AND VERIFIED ON STAGING 2026-12-12, NOT PROMOTED** (the write path: `docs/sql/2026-12-12-apply-weekly-shipment.sql` applied on staging by Rick, the function's apply mode with the plan-hash check, the Apply / confirm / result dialog, the two V12 additions and a preview refusal for a line whose title cleans to nothing (Rick's call); V5, V6, V7, V9, V12 green; full suite 171 passed, 1 skipped, 0 failed; staging tip `d6d7d17`; § 10 "S3"); **S4 BUILT AND VERIFIED ON STAGING 2026-12-12, NOT PROMOTED** (Step 9 on apply: after the week is written the function runs the import script's arrival pre-flight with F180's keep rule and then closes the reservations, and answers with counts only; the dialog's result says what it did; V8 green against the import script's own Step 9; no SQL; staging code `11e2c8e`; § 10 "S4"); S5 not started (**S5 is the cutover and the only step that touches production**) · staging=2026-12-01 (S1, S2), 2026-12-12 (S3, S4) · prod=2026-12-01 (S1 function, S2 dialog; preview only; the S3 SQL and apply mode and the S4 Step 9 are NOT there) · plan written 2026-12-01 · D1-D8 answered 2026-12-01 (§ 4, all at the recommended defaults) · SQL applied on staging only (S3; S4 adds none) · findings=F131 (advances; stays open)
 
 Owner finding: `docs/technical-reference.md` § 13 **F131** (catalog import is a single-operator dependency). This plan is
 the **first slice** named there on 2026-10-14 (`docs/weekly-newsletter-architecture.md` § 4 D9): a store admin loads the
@@ -192,6 +192,17 @@ Return the counts the CLI prints: rows about to be fulfilled, how many have no s
 number fulfilled. A failure here is reported and is **not** fatal, as in the CLI: the shipment rows are already written.
 Running it again (CLI or upload) is idempotent.
 
+**As built (S4, 2026-12-12).** The answer carries `step9`, counts only: `checked`, `open_past_on_sale`,
+`no_shipment_record`, `titles_without_record`, `marked` (`arrived`, `unknown`), `kept`, `kept_by_value`,
+`changed_since_read`, `closed` and `problem`. The script prints the titles and customers; the browser never receives
+them. **One deliberate difference from the CLI:** if the arrival check cannot finish (a failed read, or a refused
+write), the function does **not** close the reservations (`problem: 'check'`). Closing is what makes a title nothing
+shows arrived look as if it did, so the check must come first; the CLI calls auto-fulfil after its report whatever the
+report did. The reservations are simply closed at the next load (here or by the script), which costs a delay and loses
+nothing. A failed close is reported (`problem: 'close'`) and the marks already written stay. Neither undoes the week.
+The ported code sits between `STEP 9` markers in the function, with its own two-copies rule in the header (a second
+copy to keep equal to the import scripts; § 3.6's rule applies to it, and `shipment-upload-s4-logic.mjs` is its gate).
+
 ### 3.6 Two parsers, one answer (D7)
 
 The project's convention for shared logic across deploy units is copies plus a gate (the F72 tier block, the Top Picks
@@ -315,7 +326,7 @@ catalog refresh and the re-check into one command. This plan's S3 to S5 do not d
      product call (§ 10, the 12-02 observation), not S3's.
    - V12 (below) covers both.
 
-**S4. Step 9 on apply, on staging**
+**S4. Step 9 on apply, on staging** *(DONE 2026-12-12; § 10 "S4")*
 1. § 3.5. V8.
 
 **S5. Cutover**
@@ -375,8 +386,8 @@ A session is done only when every box in its list is ticked (CLAUDE.md § Defini
 - [x] Apply mode and the Apply button on staging; V5, V6, V7 green. *(2026-12-12: V5 30, V6 8, V7 17, with the empty-title refusal 16 and teardown 2: 73 of 73; § 10.)*
 - [x] The two dialog additions (S3 step 4) on staging; V12 green; full Playwright suite green on the deployed bytes (V9's rule), read from its own summary line. *(2026-12-12: V12 red on the S2 bytes, then 56 of 56; suite 171 passed, 1 skipped, 0 failed, 28.5 min; § 10.)*
 
-**S4**
-- [ ] Step 9 on apply; V8 green.
+**S4** *(2026-12-12)*
+- [x] Step 9 on apply; V8 green. *(Function deployed to staging `--no-verify-jwt`, artifact `a51ccbdd9e6ede0f` equal to the commit; V8 32 checks against two identical throwaway shops, the import script's own Step 9 on one and the function on the other, the control seen red; the offline logic harness 37 checks with 13 broken copies each seen red; the dialog harness 80/80 on the deployed page; full suite on the deployed bytes: § 10.)*
 
 **S5**
 - [ ] Production SQL applied first, then `/promote-prod`, then the function redeployed (same checks as S2).
@@ -897,3 +908,114 @@ this session (four from August, F130's, and `pw-1a27cace` from 2026-12-03); none
   file and was not built against. Not filed.
 - Analytics' staff toggle hiding `shipment_imported` is read from the code (`filteredEvents()` hides admin-user events by
   default), not observed in a browser.
+
+### S4: Step 9 on apply, on staging (2026-12-12)
+
+Built and verified on staging; **production untouched** (its `import-shipment` is still version 1, preview only; S4 adds no
+SQL). Branch `feature/shipment-upload-s4`, merged `--ff-only` into `staging`; staging code `11e2c8e`, which was the staging
+tip when it was verified (`11e2c8e`).
+
+**What was built.**
+- **The function** (`supabase/functions/import-shipment/index.ts`, +211 / -4): after a successful apply, `runStep9()` runs
+  for the caller's shop. (1) The arrival check: it reads every open reservation whose title is past its on-sale date
+  (paged, the UTC date as the CLI) and the shop's shipment rows (paged), classifies each `arrived` or `unknown` by the F76
+  three-key match (never `not_arrived`), plans the writes with F180's keep rule (only NULL or `unknown` may change, and
+  `unknown` only rises to `arrived`), and writes in batches of 100 with the same rule in the database filter
+  (`or=(arrival_outcome.is.null,arrival_outcome.eq.unknown)`), so a mark an admin makes between the read and the write
+  survives (counted as `changed_since_read`). (2) `auto_fulfill_past_on_sale(p_tenant_id)`. The answer gains `step9`, counts
+  only (§ 3.5).
+- **One deliberate difference from the CLI, mine, for Rick to confirm:** if the arrival check cannot finish, the
+  reservations are **not** closed (§ 3.5). Cheap to reverse (one early `return`).
+- **The dialog** (`arrivals.html`, +32): the result view says "N reservations closed" (only when N is above 0), "N
+  reservations past their on-sale date have no shipment record" (a warning, with the number of titles and "check them on
+  Order Follow-Up"), and, when Step 9 could not finish, a red note saying so and that the reservations will be closed the
+  next time a shipment is loaded. An answer with no `step9` (an older function) says nothing, so the page is safe against
+  production's version 1 until S5.
+- No SQL, `app.js`, nav, `config.js` or import-script change. The parser is untouched, so § 3.6's rule for the parser is not
+  triggered; the new Step 9 copy has its own rule in the function header.
+
+**An exposure found before any test applied, and how the tests handle it.** Step 9 acts on every open past-on-sale
+reservation of the caller's shop, not only on the titles in the uploaded files. Read only on 2026-12-13 UTC, staging's
+founding shop held 34 of them (30 unmarked, 4 `unknown`; no other shop held any), so a test apply as that shop's admin
+would mark and close real staging reservations. The two S3 harnesses that apply as the founding admin now take a
+before-state of both shops' reservations (80 rows, every column) before their first apply, write it to a file, and put
+back exactly `arrival_outcome`, `fulfilled` and `fulfilled_at` in teardown, reading every row equal afterwards
+(`playwright/s4-guard.mjs`; `--restore` undoes an interrupted run from the file). Its line read "Step 9 changed 34" on the
+function gates and on the deployed dialog run (a real apply), each time followed by "back exactly as found". V8 itself
+uses two throwaway shops and never writes to the founding shop (every column of its reservations read before and after,
+equal).
+
+**Gates.**
+- **Type check, for the first time.** `tsc` 5.6 under `strict`, with stubs for `Deno` and the `npm:` import, over the whole
+  function file: clean. A deliberate type error in a copy turned it red (control). This closes S3's "no type check" gap
+  for the file as it now stands.
+- **Deploy.** Staging only, `--no-verify-jwt`; `verify_jwt` read by behaviour before and after (the function's own
+  `{"error":"Unauthorized"}` both times; the `approve-customer` control returns the gateway's
+  `UNAUTHORIZED_INVALID_JWT_FORMAT`); GET 405, OPTIONS 200; the downloaded artifact's CR-stripped sha256 equals the commit
+  (`a51ccbdd9e6ede0f`).
+- **The logic, offline (`playwright/shipment-upload-s4-logic.mjs`, 37 checks; 38 with `--real`).** The real Step 9 source is
+  cut out of the function and run (a) against the import script's own `classifyArrivalOutcomes`,
+  `planArrivalOutcomeWrites`, `findUnverifiedFulfillments` and `arrivalOutcomePatchUrl` on 20,000 random states, every
+  answer identical; (b) against an in-memory PostgREST: both pages of more than 1,000 reservations, write batches never
+  over 100, marks already set never written, the F180 filter in every write, a mark landing between the read and the
+  write left alone and counted, a failed read or a refused write batch leaves the reservations **not** closed, a refused
+  close is reported with the marks kept, an unreadable close answer invents no count, and no code, barcode, id or
+  upstream error body reaches the answer or the logs. **13 broken copies each seen red** (the evidence match without the
+  catalog id, `not_arrived`, no keep rule, unknown over unknown, no F180 filter in the write, kept rows counted as
+  missing, batches of 1000, only the first page, closing after a failed check, no date filter, no tenant on the shipment
+  read, an error body logged, a title returned). **Real data, read only (`--real`):** on staging's 34 open past-on-sale
+  reservations and 1,396 shipment rows the function's classification and write plan equal the CLI's (would write 30,
+  keep 0).
+- **V8, live (`playwright/shipment-upload-s4-verify.mjs`, 32 checks, green).** Two throwaway shops, A and B, get identical
+  catalogs, 36 reservations and the same shipment rows (the real w1 week, dates moved; shop A's rows are the ones B's
+  preview builds). The covered kinds: linked by catalog id (PRH and Lunar), covered only by barcode, covered only by item
+  code, and not covered at all. Shop A is run through the import script's own Step 9 (its source cut out of
+  `import-staging.js` and run as written, then the auto-fulfil call `main()` makes); shop B through the deployed
+  function's apply. They end with every reservation in the same state (arrival mark and open/closed), the same open
+  count (28), the same count with no shipment record (4), the same count kept (16) and the same number closed (22), and a
+  second run agrees too (apply: nothing marked, nothing closed). Read off shop B, so two wrong answers cannot agree:
+  every reservation a person had already marked stays as marked **even where the invoice now covers it** (8 of those),
+  covered unmarked ones become `arrived` for each covered kind, an uncovered unmarked one becomes `unknown` and never
+  `not_arrived`, one released three days ago with no record stays open (F155's 14-day deferral), one released years ago
+  is closed whether or not anything shows it arrived, and one not yet on sale is untouched. The answer carries exactly the
+  ten documented fields and nothing about a title, code, barcode or person. Shop A is unchanged by B's apply, and so is
+  the founding shop. **Negative control seen red:** with shop A deliberately nudged by one reservation, four checks fail.
+  Teardown re-read 0 for both shops, their catalogs, reservations and shipment rows, the users and their events.
+- **Regression.** S1's parity harness **85/85**; the S3 function gates **74/74** (73 plus the guard's check; V5's table
+  parity and V7's one-event count unchanged); the S2 dialog harness **50/50**; unit suite **541/541**.
+- **The dialog, `shipment-upload-s3-ui.mjs`: 80/80 on the deployed page** (56 before; 24 new: the guard's check, four in
+  section B on the real apply, whose result view shows the real counts, and a new section G with the apply answer faked from
+  a real preview: a normal Step 9, the singular wording, nothing to say adds nothing, the check failing, the close
+  failing, no `step9` at all, a null count never shown as a count, and the result at 1350, 390 and 320 px with every line
+  fitting and the last one reachable). Section G was first run on the working tree and gave 22 of 23: the one failure
+  was my regex for the singular line (the line's text also holds its note), fixed in the test, not the page.
+- **Screenshots at 1350, 390 and 320 px inspected**; the result is legible at 320 px and Done stays on screen.
+- **F166 layout shift unchanged: 0.001 desktop, 0.018 mobile at 0, 2 and 12 exception rows** (through
+  `shipment-upload-cls-wrap.mjs`, which seeds the week's shipment; my first run used the raw harness, whose panel has no
+  shipment to list, so it read 0.035 and 0 exception rows: a wrong entry point of mine, not a page change).
+- **Full Playwright suite on the deployed bytes: **171 passed, 1 skipped, 0 failed, 27.1 min**, read from its own summary line (the launcher's "completed, exit 0" notice arrived seconds after the start and is not the evidence), run directly with `npx playwright test --reporter=line` with the working tree on `staging`, after the served `arrivals.html` (`fb4e207957cfe40a`) matched the commit on three consecutive reads of the plain URL. No flaky test; the same count as the last full run (S3, 171 passed, 1 skipped), as expected: S4 changed no page the suite loads except `arrivals.html`. Afterwards: no `pw-shipup*` / `pw-shipui*` user, no `zzs4*` shop, 0 rows in the 2020 and 2099 sandbox years and in this week, 0 `shipment_imported` events, the founding shop's `catalog_filters` row present, no harness state file. The five `pw-*` tenants are the ones that predate this session (F130's); none is from these harnesses**
+
+**Faults in my own work, stated plainly.** (1) My first V8 fixture made only the PRH kinds decisive, so "covered by item
+code" never decided anything while a check's label claimed it did; found by reading the counts (4 rows became `arrived`,
+all PRH), and fixed so every covered kind has two rows that must become `arrived` and rows that must be kept despite
+the invoice, with each kind checked on its own. (2) The logic harness's privacy control first used a fixture that never
+reached the logging line, so "an error body is never logged" could not go red; its fixture now refuses a write batch whose
+error body carries a private value, and the control is seen red. (3) The raw F166 harness run above.
+
+**What a Friday will look like now.** The "no shipment record" warning counts open reservations past their on-sale date
+that nothing has ever matched, **including ones an earlier week already marked `unknown`**, so it repeats on every apply
+until staff resolve them on Order Follow-Up. That is the CLI's own count (parity is what V8 checks) and V8's second run
+shows it (2 stay counted).
+
+**Not verified.**
+- **The function's failure paths on a real database.** A failed read, a refused write batch and a failed close are proven
+  against the function's own source with a fake database; the live database cannot be made to refuse them without
+  changing the schema, which this session does not do. A mark made between the read and the write is proven the same
+  way (the fake database and the filter in the request), not raced live.
+- **Never run on production** and not meant to be yet (S5); not run on a real Friday's data. Staging's reservations were
+  restored after the test applies, and V8's shops are synthetic.
+- **The dialog does not list titles** (the CLI prints one line per title); it shows counts and "check them on Order
+  Follow-Up". A product call if Rick wants the list.
+- **The scripts' own header comments do not yet point at the new second copy** (scripts repo, not touched this session);
+  the rule is in the function header and here.
+- Chromium only.
