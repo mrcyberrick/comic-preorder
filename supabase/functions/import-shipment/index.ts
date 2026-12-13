@@ -13,8 +13,11 @@
  * blind. The only write in this file is ONE call to the SQL function
  * apply_weekly_shipment (docs/sql/2026-12-12-apply-weekly-shipment.sql), which
  * does the whole week in a single transaction and is executable by the service
- * role only, plus one usage_events row. Step 9 (arrival pre-flight and
- * auto-fulfil) is NOT run here yet: that is session S4.
+ * role only, plus one usage_events row. Once the week is written, APPLY runs
+ * the import scripts' Step 9 for this shop (session S4): the arrival pre-flight
+ * (F115, with F180's keep rule) and then auto_fulfill_past_on_sale. A failure
+ * there never undoes the week: the shipment rows are already saved and Step 9
+ * can be run again at any time (here, or by the import script).
  *
  * `apply_available: true` in a preview answer is what tells the page it may
  * show an Apply button. A deployment without the apply mode never sends it.
@@ -41,7 +44,19 @@
  *   - a failed database read is an error (the CLI warns and carries on, which
  *     would show matched titles as unmatched);
  *   - a code or barcode holding anything but letters, digits, - and _ is sent
- *     to the database as a quoted literal.
+ *     to the database as a quoted literal;
+ *   - Step 9 returns counts only, never titles or customers (the script prints
+ *     them), and if the arrival check cannot finish it does NOT close the
+ *     reservations: closing is what makes an unmarked title look as if it
+ *     arrived, so the check must run first. The script closes them anyway.
+ *
+ * A SECOND COPY, FOR STEP 9: the code between the STEP 9 markers ports
+ * classifyArrivalOutcomes, planArrivalOutcomeWrites, arrivalOutcomePatchUrl,
+ * writeArrivalOutcomes and the title count from import.js / import-staging.js
+ * (reportUnverifiedFulfillments, and the auto_fulfill_past_on_sale call in
+ * main). ANY CHANGE TO HOW THE IMPORT CLASSIFIES OR WRITES ARRIVAL OUTCOMES IS
+ * MADE IN BOTH PLACES IN THE SAME SESSION, AND playwright/shipment-upload-s4-logic.mjs
+ * (scripts folder) IS RUN.
  *
  * Privacy: invoices carry the shop's costs. Nothing from a file is ever logged:
  * not its text, not a row, not a price, not a parser error message (csv-parse
@@ -758,6 +773,194 @@ async function logShipmentImported(db: Db, tenantId: string, userId: string, met
   }
 }
 
+// ── STEP 9: port of the import scripts — BEGIN ───────────────────────────────
+// The weekly import ends with two things (plan § 3.5): record, for every open
+// reservation whose title is past its on-sale date, whether the shipment shows
+// it arrived (F115), then close those reservations (auto_fulfill_past_on_sale).
+// The first must run before the second: closing is what makes a title that
+// never came look as if it did.
+
+type OpenReservation = {
+  id: string
+  arrival_outcome: string | null
+  catalog: { id: string; distributor: string; item_code: string | null; upc: string | null } | null
+}
+type ShipmentEvidence = { catalog_id: string | null; upc: string | null; item_code: string | null }
+type Outcome = { id: string; arrival_outcome: 'arrived' | 'unknown' }
+
+// TWO OUTCOMES ONLY, 'arrived' or 'unknown', NEVER 'not_arrived': no shipment
+// line is not proof a book did not come, and only a person may say it did not.
+// Evidence is the F76 three-key match (catalog_id / upc / item_code).
+function classifyArrivalOutcomes(open: OpenReservation[], shipment: ShipmentEvidence[]): Outcome[] {
+  const catalogIds = new Set(shipment.map(s => s.catalog_id).filter(Boolean))
+  const upcs       = new Set(shipment.map(s => s.upc).filter(Boolean))
+  const itemCodes  = new Set(shipment.map(s => s.item_code).filter(Boolean))
+  return open.map(p => {
+    const c = p.catalog || ({} as Partial<NonNullable<OpenReservation['catalog']>>)
+    const covered = (c.id && catalogIds.has(c.id)) ||
+                    (c.upc && upcs.has(c.upc)) ||
+                    (c.item_code && itemCodes.has(c.item_code))
+    return { id: p.id, arrival_outcome: covered ? 'arrived' : 'unknown' }
+  })
+}
+
+// F180: a status that is already set is somebody's decision and is never
+// replaced. Only a NULL ("not yet judged") or 'unknown' row may be written, and
+// 'unknown' only ever rises to 'arrived'. Any other value, including one added
+// to the CHECK constraint later, is kept.
+function planArrivalOutcomeWrites(open: OpenReservation[], outcomes: Outcome[]) {
+  const current = new Map(open.map(p => [p.id, p.arrival_outcome ?? null]))
+  const writes: Outcome[] = []
+  const kept: { id: string; arrival_outcome: string }[] = []
+  for (const o of outcomes) {
+    const now = current.has(o.id) ? current.get(o.id)! : null
+    if (now !== null && now !== 'unknown') { kept.push({ id: o.id, arrival_outcome: now }); continue }
+    if (now === o.arrival_outcome) continue
+    writes.push(o)
+  }
+  return { writes, kept }
+}
+
+// F180: the same rule, enforced by the database. The write matches only rows
+// that are still NULL or 'unknown', so a mark an admin makes between the read
+// and the write survives.
+const ARRIVAL_WRITE_BATCH = 100
+function arrivalOutcomePath(ids: string[]): string {
+  return `preorders?id=in.(${ids.join(',')})&or=(arrival_outcome.is.null,arrival_outcome.eq.unknown)&select=id`
+}
+
+// Every row, paged: the 1000-row cap has silently truncated reads before.
+async function readAll<T>(db: Db, path: string, what: string): Promise<T[]> {
+  const all: T[] = []
+  for (let offset = 0; ; offset += PAGE_SIZE) {
+    const page = await readRows<T>(db, `${path}&order=id.asc&limit=${PAGE_SIZE}&offset=${offset}`, what)
+    all.push(...page)
+    if (page.length < PAGE_SIZE) return all
+  }
+}
+
+// What Step 9 did, as counts: no title, customer or price leaves this function.
+type Step9 = {
+  checked: boolean                 // the arrival check ran to the end
+  open_past_on_sale: number        // open reservations on a title past its on-sale date
+  no_shipment_record: number       // of those not already marked: nothing shows they arrived
+  titles_without_record: number    // the same, counted by title
+  marked: { arrived: number; unknown: number }
+  kept: number                     // already marked by someone: left as marked (F180)
+  kept_by_value: Record<string, number>
+  changed_since_read: number       // marked by someone between the read and the write: left alone
+  closed: number | null            // reservations auto_fulfill_past_on_sale closed; null = it did not run
+  problem: 'check' | 'close' | null
+}
+
+class ArrivalWriteFailed extends Error { constructor() { super('arrival write failed') } }
+
+async function writeArrivalOutcomes(db: Db, writes: Outcome[], tally: Step9) {
+  const byOutcome = new Map<Outcome['arrival_outcome'], string[]>()
+  for (const o of writes) {
+    if (!byOutcome.has(o.arrival_outcome)) byOutcome.set(o.arrival_outcome, [])
+    byOutcome.get(o.arrival_outcome)!.push(o.id)
+  }
+  let refused = false
+  for (const [outcome, ids] of byOutcome) {
+    for (let i = 0; i < ids.length; i += ARRIVAL_WRITE_BATCH) {
+      const chunk = ids.slice(i, i + ARRIVAL_WRITE_BATCH)
+      const res = await fetch(`${db.url}/rest/v1/${arrivalOutcomePath(chunk)}`, {
+        method: 'PATCH',
+        headers: { ...db.headers, 'Content-Type': 'application/json', Prefer: 'return=representation' },
+        body: JSON.stringify({ arrival_outcome: outcome }),
+      })
+      if (!res.ok) {
+        // Status only, and carry on with the other batches as the script does.
+        console.error('import-shipment: arrival write refused', res.status)
+        refused = true
+        continue
+      }
+      const changed = await res.json().catch(() => null)
+      if (Array.isArray(changed)) {
+        tally.marked[outcome] += changed.length
+        tally.changed_since_read += chunk.length - changed.length
+      }
+    }
+  }
+  if (refused) throw new ArrivalWriteFailed()
+}
+
+async function closePastOnSale(db: Db, tenantId: string): Promise<number | null> {
+  const res = await fetch(`${db.url}/rest/v1/rpc/auto_fulfill_past_on_sale`, {
+    method: 'POST',
+    headers: { ...db.headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ p_tenant_id: tenantId }),
+  })
+  if (!res.ok) {
+    console.error('import-shipment: closing refused', res.status)
+    throw new Error('close refused')
+  }
+  const count = await res.json().catch(() => null)
+  return typeof count === 'number' ? count : null
+}
+
+// Never throws and never undoes the week: the shipment rows are already saved.
+async function runStep9(db: Db, tenantId: string): Promise<Step9> {
+  const out: Step9 = {
+    checked: false, open_past_on_sale: 0, no_shipment_record: 0, titles_without_record: 0,
+    marked: { arrived: 0, unknown: 0 }, kept: 0, kept_by_value: {}, changed_since_read: 0,
+    closed: null, problem: null,
+  }
+
+  // 1. The arrival check.
+  try {
+    // UTC, deliberately: this mirrors auto_fulfill_past_on_sale's
+    // `on_sale_date < CURRENT_DATE`, and CURRENT_DATE is UTC on Supabase.
+    const today = new Date().toISOString().split('T')[0]
+    const open = await readAll<OpenReservation>(db,
+      `preorders?tenant_id=eq.${tenantId}&fulfilled=eq.false` +
+      `&select=id,arrival_outcome,catalog!inner(id,distributor,item_code,upc,on_sale_date)` +
+      `&catalog.on_sale_date=lt.${today}`,
+      'the open reservations')
+    out.open_past_on_sale = open.length
+
+    if (open.length) {
+      const shipment = await readAll<ShipmentEvidence>(db,
+        `weekly_shipment?tenant_id=eq.${tenantId}&select=catalog_id,upc,item_code`, 'the shipment table')
+
+      // Classify once; the write and the counts both read from this one call.
+      const outcomes = classifyArrivalOutcomes(open, shipment)
+      const { writes, kept } = planArrivalOutcomeWrites(open, outcomes)
+
+      out.kept = kept.length
+      for (const k of kept) out.kept_by_value[k.arrival_outcome] = (out.kept_by_value[k.arrival_outcome] || 0) + 1
+
+      // Kept rows are left out of "nothing shows it arrived": somebody has decided them.
+      const keptIds = new Set(kept.map(k => k.id))
+      const unverified = new Set(outcomes.filter(o => o.arrival_outcome === 'unknown' && !keptIds.has(o.id)).map(o => o.id))
+      out.no_shipment_record = unverified.size
+      out.titles_without_record = new Set(
+        open.filter(p => unverified.has(p.id)).map(p => {
+          const c = p.catalog
+          return `${c?.distributor}||${c?.item_code || c?.upc || c?.id}`
+        })).size
+
+      await writeArrivalOutcomes(db, writes, out)
+    }
+    out.checked = true
+  } catch {
+    out.problem = 'check'
+    // Not closed: see the header. The script's Step 9 closes them on its next run.
+    return out
+  }
+
+  // 2. Close the reservations whose title is past its on-sale date.
+  try {
+    out.closed = await closePastOnSale(db, tenantId)
+  } catch {
+    out.problem = 'close'
+  }
+  return out
+}
+
+// ── STEP 9: port of the import scripts — END ─────────────────────────────────
+
 async function apply(db: Db, tenantId: string, userId: string,
                      files: { name: string; text: string }[], sentHash: unknown) {
   // The hash is the proof the admin looked at THIS plan. Without one there is
@@ -792,7 +995,11 @@ async function apply(db: Db, tenantId: string, userId: string,
     unmatched:  plan.summary.unmatched.length,
   })
 
-  return { status: 200, body: { mode: 'apply', applied: true, result, summary: plan.summary, files: plan.reports } }
+  // Step 9 (plan § 3.5). The week is saved and logged; whatever happens here is
+  // reported in the answer and never turns this into an error.
+  const step9 = await runStep9(db, tenantId)
+
+  return { status: 200, body: { mode: 'apply', applied: true, result, summary: plan.summary, files: plan.reports, step9 } }
 }
 
 // ── Request ──────────────────────────────────────────────────────────────────

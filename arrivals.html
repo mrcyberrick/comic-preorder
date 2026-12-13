@@ -1447,6 +1447,38 @@
           key: 'unmatched', note: 'They are loaded and show with the invoice title.',
         }));
       }
+      // What the apply did to reservations (the import script's Step 9). Absent
+      // from an older function's answer, then nothing is said. Counts only: the
+      // function never sends a title or a customer.
+      const st = out.step9;
+      if (st) {
+        if (st.problem === 'check') {
+          const note = el('div', 'ship-note is-error',
+            'The week is loaded, but the check of reservations past their on-sale date could not finish, so none were closed. ' +
+            'It runs again the next time a shipment is loaded.');
+          note.dataset.line = 'step9-problem';
+          nodes.push(note);
+        } else if (st.problem === 'close') {
+          const note = el('div', 'ship-note is-error',
+            'The week is loaded, but the reservations past their on-sale date could not be closed. ' +
+            'They will be closed the next time a shipment is loaded.');
+          note.dataset.line = 'step9-problem';
+          nodes.push(note);
+        }
+        if (typeof st.closed === 'number' && st.closed > 0) {
+          nodes.push(line(st.closed, st.closed === 1 ? 'reservation closed' : 'reservations closed', {
+            key: 'closed', note: 'On titles now past their on-sale date.',
+          }));
+        }
+        if (st.no_shipment_record > 0) {
+          const n = st.no_shipment_record;
+          nodes.push(line(n, n === 1 ? 'reservation past its on-sale date has no shipment record'
+                                      : 'reservations past their on-sale date have no shipment record', {
+            key: 'no-record', warn: true,
+            note: `${plural(st.titles_without_record, 'title', 'titles')}. Nothing loaded so far shows they arrived: check them on Order Follow-Up.`,
+          }));
+        }
+      }
       // The "no arrivals email" sentence is in the footer, beside Done, so it is
       // on screen whatever the height of the list above (renderFoot).
       return nodes;
