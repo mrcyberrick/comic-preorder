@@ -1,6 +1,6 @@
 # Import process: simplification and gap register (2026-12-26)
 
-**STATUS:** SOP HALF DONE 2026-12-26 (docs only; `docs/import-sop.md` rewritten, `docs/shipment-upload-sop.md` created; **not committed**) · CODE HALF PROPOSED, NOT STARTED (§ 4; needs Rick's go, and it is the same work as `docs/weekly-catalog-step.md` S3) · findings=none filed (F189 is still the next free ID)
+**STATUS:** SOP HALF DONE 2026-12-26 (docs only; `docs/import-sop.md` rewritten, `docs/shipment-upload-sop.md` created; committed to `staging` 2026-12-26) · CODE HALF PROPOSED, NOT STARTED (§ 4; needs Rick's go, and it is the same work as `docs/weekly-catalog-step.md` S3) · findings=none filed (F189 is still the next free ID)
 
 **Audience:** Rick, and the CLI session that builds § 4 if he says go.
 
@@ -34,7 +34,7 @@ Rick's console output for the 2027-01 load, plus a read of the folders afterward
 |---|---|---|---|---|
 | G1 | The new month's PRH file was not in the date step's folder, so PRH re-listings read as withdrawn and moved titles kept the wrong date | § 1 rows 1 to 5 | SOP: Run A step 2 and *Where the files go* (PRH files go in `..\recheck\`, new month included); the import takes its PRH file from there | Closed in SOP. **Code proposal P2** would catch it if forgotten |
 | G2 | No stated order between the date step and the import on a new month | Rick ran date step, then import; the SOP said neither | SOP: Run A steps 3 and 4 (date step first, on purpose: the import's `PINNED` report then means "a real problem") | Closed in SOP |
-| G3 | A two-pass import (`--skip-autoreserve`, then again) is practised and written nowhere | § 1 row 6 | SOP: Run A step 4 says one run, no flags, and why (the new-month sequence reserves subscribers itself) | Closed in SOP **if there was no reason for the first flag. I found none in the code; Rick to confirm (§ 6 Q2)** |
+| G3 | A two-pass import (`--skip-autoreserve`, then again) is practised and written nowhere | § 1 row 6 | SOP: Run A step 4 says one run, no flags, and why (the new-month sequence reserves subscribers itself) | **Closed.** Rick, 2026-12-26: there was no reason for the flag and it "can be pulled" (§ 6 Q2); the SOP now says not to use it, and P7 removes it from the scripts |
 | G4 | Old Run A step 3 (the revision sweep) told the operator to re-import older months oldest-first with `--skip-autoreserve`. Since F188 S2 it corrects nothing (the old SOP said so itself) | old SOP lines 154 to 161 | Removed | Closed |
 | G5 | The `Mark as withdrawn?` question had no decision rule | § 1 rows 2 to 4 | SOP: *The date step*, the boxed rule | Closed in SOP. **Code proposal P6** |
 | G6 | A "withdrawn" mark on an ordered title needs a second action (Rejected by supplier) that only the prompt text mentions | the prompt | SOP: same box | Closed |
@@ -86,7 +86,7 @@ Nothing was dropped silently. Old line numbers are from `9a3ca76`'s `docs/import
 
 ## 4. Code changes proposed (not started; needs Rick's go)
 
-The SOP is as simple as the scripts allow. Four sources of friction can only be removed in the scripts. P1 is `docs/weekly-catalog-step.md` S3, already planned and unblocked (S2 has run on production); P2 to P6 are small and could ride in the same session.
+The SOP is as simple as the scripts allow. Four sources of friction can only be removed in the scripts. P1 is `docs/weekly-catalog-step.md` S3, already planned and unblocked (S2 has run on production); P2 to P7 are small and could ride in the same session.
 
 | # | Change | Removes | Size |
 |---|---|---|---|
@@ -96,6 +96,7 @@ The SOP is as simple as the scripts allow. Four sources of friction can only be 
 | P4 | Reword the `PINNED` message: "run the date step with the newer month's file, or Run D-MOVE" | G9 | one string |
 | P5 | The new-month import ends with a checklist: `Order Deadline: set it`, `Maintenance Mode: turn OFF`, `Announcement email: NOT sent (answer y on the next run)` | G8, G12 | a few lines |
 | P6 | The withdrawal prompt names the supplied PRH months and warns when the newest month on disk is not among them | G5 | a few lines |
+| P7 | Remove the `--skip-autoreserve` flag from `import.js` and `import-staging.js` (Rick, 2026-12-26). An older month already skips auto-reserve by itself (`import.js:2360`), so the flag has no use left; the usage text and its tests go with it | G3, one more thing to type wrongly | a few lines plus the parity test |
 
 Not proposed: dropping the weekly import (the shipment plan's D4, reaffirmed by Rick 2026-12-01), and any change to Run D or Run E.
 
@@ -110,11 +111,11 @@ Not proposed: dropping the weekly import (the shipment plan's D4, reaffirmed by 
 
 **Not verified, stated plainly:**
 1. **Nothing has been run.** The next real monthly run (the January load's successor, 2027-02) is the first test of Run A as written. In particular, "with the new month's PRH file in the folder the date step fixes the old row's date, so `PINNED` comes back empty" is **inferred** from the code and the 2026-10-09 Liliana precedent (old SOP line 225), not observed.
-2. Whether Rick had a reason for the first import's `--skip-autoreserve` (§ 6 Q2).
+2. ~~Whether Rick had a reason for the first import's `--skip-autoreserve`~~ **Answered 2026-12-26: none; the flag can be pulled** (§ 6 Q2).
 3. Whether the Lunar DC CONNECT #80 mark is right.
 4. The state of V11 (the first upload) and of V7 for F187 and F188 S2: unknown to me.
 5. No staging run, no production read. The weekly Run C is a restatement of the old Run B step 3 and Run C, with the PRH file taken from `..\recheck\`.
-6. The SOP and the shipment doc are not committed.
+6. ~~The SOP and the shipment doc are not committed.~~ Committed to `staging` 2026-12-26 (Q5).
 
 ---
 
@@ -122,8 +123,8 @@ Not proposed: dropping the weekly import (the shipment plan's D4, reaffirmed by 
 
 | # | Question | Default |
 |---|---|---|
-| Q1 | Build P1 to P6 now (the S3 session, plus the small ones)? | Yes, S3 with P2 to P6 in the same session; staging first, as the plan says |
-| Q2 | Why was the 2027-01 import run first with `--skip-autoreserve`, then again? | If there was no reason, the SOP stands as written (one run) |
+| Q1 | Build P1 to P7 now (the S3 session, plus the small ones)? | Yes, S3 with P2 to P7 in the same session; staging first, as the plan says |
+| Q2 | Why was the 2027-01 import run first with `--skip-autoreserve`, then again? | **ANSWERED 2026-12-26 (Rick): no reason; the flag can be pulled.** The SOP stands as written (one run); P7 removes the flag |
 | Q3 | Lunar `1126DC0249`: cancelled (record Rejected by supplier) or still coming (clear the mark)? | Check Lunar's site |
 | Q4 | The three X-MEN '92 reservations still sit on the 2026-10 listing with 2027-01-13. Put the 2027-01 PRH file in `..\recheck\` and run the date step, or use Move reservations? | The date step: it is the SOP's route and needs no SQL |
-| Q5 | Commit these docs to `staging`? | Yes |
+| Q5 | Commit these docs to `staging`? | **ANSWERED 2026-12-26: yes**, committed (`a71372d`); pushed with the Q2 record |

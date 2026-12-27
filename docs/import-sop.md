@@ -78,7 +78,7 @@ cd C:\Users\richa\OneDrive\Documents\(Work)\BookStop\catalogs\scripts
 ### Flags
 
 - `--no-write`: a dry run (both scripts). Prints what it would write and changes nothing. Always safe to use, and optional. **One limit:** `check-dates.js` still records what it saw in `check-dates-state.json` and writes its before-state log, and a dry run plus the real run on the same day count as **one** observation. Do not delete that file: the withdrawal report's two-run history lives in it.
-- `--skip-autoreserve`: `import.js` only. **Not for Run A or Run C.** It exists for re-importing an *older* month (the script switches it on by itself when the month is older than the database's). A new month imported with this flag gets no subscriber reservations until the import is run again.
+- `--skip-autoreserve`: `import.js` only. **Do not use it** (Rick, 2026-12-26: there was no reason to pass it on the 2027-01 load). The script already skips auto-reserve by itself when the month is older than the database's, so the flag has no remaining use. A new month imported with it gets no subscriber reservations until the import is run again. It is still accepted by the script until someone removes it (`docs/import-simplification-2026-12.md`, P7).
 - `--staging`: `check-dates.js` only; points it at staging. It still needs the production variables in `.env`. It keeps its own state file and logs (`-staging-` in the name), so a staging run never touches production's history.
 
 ---
