@@ -111,7 +111,10 @@ upsert refresh runs). The notification email is your call: see "Answering the pr
 otherwise).
 
 With the shipment files on the command line, the script does **not** ask "Do you have shipment
-invoices?". Leave them off and it asks, then takes one path per line until a blank line.
+invoices?". Leave them off and, **on `main` today,** it asks, then takes one path per line until a blank
+line. **On the scripts branch `feat/p1-p7-weekly-command` (built 2026-12-27, not merged) it never asks:** with no
+shipment files given it prints that the week's shipment is loaded in the app, so the fallback needs the files on
+the command line. `weekly.js` does not pass shipment files; use `import.js` directly for the fallback.
 
 **All-or-nothing, and it says so.** If any listed shipment file is missing, or one repeats another
 (same path, or the same delivery/shipment number), the script prints a `❌` line naming the file and

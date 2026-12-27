@@ -128,6 +128,7 @@ fixes covers, titles, prices and descriptions, catches up new subscribers (Step 
   their environment (decide in S3 from the code; do not invent a third convention).
 - `check-dates.js` and Run B's `import.js` invocation stay usable as fallbacks. The SOP's Run B and Run C become one
   "Weekly catalog run".
+- **BUILT 2026-12-27 (scripts branch `feat/p1-p7-weekly-command`, not merged), with one deviation:** `weekly.js` runs the two scripts as **child processes** instead of calling their functions (both keep their logic in one long `main()`, so a spawn leaves the production path untouched and makes "the writes equal the two commands" structural). The shipment is no longer part of the command: the app loads it (shipment upload S5), and the import stops asking about it (P3). Record, evidence and what was not verified: `docs/import-simplification-2026-12.md` § 7.
 
 ---
 
@@ -244,7 +245,8 @@ Teardown after every staging check: what a check changed is restored and read ba
 - [ ] F187 and F188 marked fixed: **stays OPEN until V7**, Rick's next real Run B and Run C on production (RESOLVED only after).
 
 **S3**
-- [ ] `weekly.js`, tests, V6 green; SOP rewritten; merged and pushed; V7 recorded; STATUS COMPLETE.
+- [x] `weekly.js` built with tests (599/599 unit suite) and **V6 green in its no-write form on staging** (2026-12-27: the output of `weekly.js` and of the two commands typed by hand matched line for line, 0 differing); SOP updated for it (`docs/import-sop.md`, *One command: `weekly.js`*, written for `main` as it stands, with the merge-time edits listed).
+- [ ] Merged into the scripts repo's `main` and pushed (Rick's call); the SOP's merge-time edits made; V7 recorded (Rick's first real run); STATUS COMPLETE.
 
 ---
 

@@ -1,0 +1,30 @@
+flowchart TD
+  S0{{"Is Run E done and recorded,<br/>and are BOTH distributors' files<br/>for the new month out?"}}:::you
+  WAIT["Wait.<br/>The import needs both files"]:::stop
+  S1["1. Turn Maintenance Mode ON<br/>(Ordering mode, dashboard header)"]:::app
+  S2["2. Get the files<br/>Lunar All Products<br/>PRH Master Data for the live months<br/>AND the NEW month<br/>the new month's Lunar Product Data"]:::app
+  S3["3. The date step<br/>check-dates.js<br/>answer its questions"]:::script
+  S4["4. The import<br/>import.js, the NEW month's two files<br/>Enter on the month<br/>n to shipments, n to the email"]:::script
+  S5{{"5. Read the report<br/>Anything in the<br/>'lines that need you' table?"}}:::you
+  ACT["Act on it first<br/>(the report map)"]:::you
+  subgraph CO["6. Close out (tick each one)"]
+    direction TB
+    C1["Verify the load<br/>SQL query: Lunar and PRH rows match the console"]:::app
+    C2["Set the Order Deadline<br/>(the import cleared it on purpose)"]:::app
+    C3["Turn Maintenance Mode OFF"]:::app
+    C4["Print the in-store paper catalog"]:::app
+    C5["Order Follow-Up pass"]:::app
+    C6["Remember: the announcement email<br/>is NOT sent yet. Answer y at the<br/>next Run C's email prompt"]:::you
+    C1 --> C2 --> C3 --> C4 --> C5 --> C6
+  end
+  DONE["Customers see the new month"]:::ok
+  S0 -->|"no"| WAIT
+  S0 -->|"yes"| S1 --> S2 --> S3 --> S4 --> S5
+  S5 -->|"yes"| ACT --> CO
+  S5 -->|"no"| CO
+  CO --> DONE
+  classDef app fill:#dbeafe,stroke:#1d4ed8,color:#0f172a
+  classDef script fill:#fef3c7,stroke:#b45309,color:#0f172a
+  classDef you fill:#fee2e2,stroke:#b91c1c,color:#0f172a
+  classDef stop fill:#fecaca,stroke:#991b1b,color:#0f172a
+  classDef ok fill:#dcfce7,stroke:#15803d,color:#0f172a

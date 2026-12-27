@@ -1,0 +1,39 @@
+flowchart TD
+  START["check-dates.js reads the folder<br/>and prints its report"]:::script
+  ST{{"Is any file listed under<br/>STALE FILE(S), NOT USED?"}}:::you
+  DL["Download that file again,<br/>put the new copy in the folder,<br/>run the date step again"]:::stop
+  Q1["QUESTION 1, once per candidate<br/>Mark as withdrawn? [y/N]"]:::you
+  K1{{"Did you look the title up<br/>on the distributor's OWN site?"}}:::you
+  K2{{"Is it gone or cancelled there?"}}:::you
+  K3{{"Is it a PRH title?"}}:::you
+  K4{{"Was the NEW month's PRH file<br/>in the folder for this run?"}}:::you
+  NO["Press Enter (No)<br/>A title still absent is offered again next week"]:::ok
+  ADD["Press Enter (No).<br/>Add that file and run again<br/>before answering"]:::stop
+  YES["Answer y<br/>Customers see 'cannot arrive'<br/>and can remove it"]:::stop
+  ORD{{"Was it already ordered?"}}:::you
+  REJ["Also record Rejected by supplier<br/>in the app, so the order record nets to 0"]:::app
+  Q2["QUESTION 2<br/>Apply N date correction(s)? (reserved titles)<br/>Glance at the STRANDED list, then y"]:::you
+  Q3["QUESTION 3<br/>Apply N UNRESERVED date correction(s)?<br/>y"]:::you
+  VER["After each write:<br/>Done. N/N confirmed by an independent re-read<br/>VERIFICATION FAILED means stop and look"]:::ok
+  START --> ST
+  ST -->|"yes"| DL
+  ST -->|"no"| Q1
+  Q1 --> K1
+  K1 -->|"no"| NO
+  K1 -->|"yes"| K2
+  K2 -->|"no"| NO
+  K2 -->|"yes"| K3
+  K3 -->|"no (Lunar)"| YES
+  K3 -->|"yes"| K4
+  K4 -->|"no"| ADD
+  K4 -->|"yes"| YES
+  YES --> ORD
+  ORD -->|"yes"| REJ --> Q2
+  ORD -->|"no"| Q2
+  NO --> Q2
+  Q2 --> Q3 --> VER
+  classDef app fill:#dbeafe,stroke:#1d4ed8,color:#0f172a
+  classDef script fill:#fef3c7,stroke:#b45309,color:#0f172a
+  classDef you fill:#fee2e2,stroke:#b91c1c,color:#0f172a
+  classDef stop fill:#fecaca,stroke:#991b1b,color:#0f172a
+  classDef ok fill:#dcfce7,stroke:#15803d,color:#0f172a

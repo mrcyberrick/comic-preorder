@@ -1,6 +1,6 @@
 # Import process: simplification and gap register (2026-12-26)
 
-**STATUS:** SOP HALF DONE 2026-12-26 (docs only; `docs/import-sop.md` rewritten, `docs/shipment-upload-sop.md` created; committed to `staging` 2026-12-26) · CODE HALF PROPOSED, NOT STARTED (§ 4; needs Rick's go, and it is the same work as `docs/weekly-catalog-step.md` S3) · findings=none filed (F189 is still the next free ID)
+**STATUS:** SOP HALF DONE 2026-12-26 (docs only; `docs/import-sop.md` rewritten, `docs/shipment-upload-sop.md` created; committed to `staging` 2026-12-26) · **CODE HALF BUILT 2026-12-27 ON A SCRIPTS BRANCH, NOT MERGED** (§ 4 and § 7; branch `feat/p1-p7-weekly-command`, the same work as `docs/weekly-catalog-step.md` S3; staging-verified, never run on production) · process maps added to the SOP 2026-12-27 · findings=none filed (F189 is still the next free ID)
 
 **Audience:** Rick, and the CLI session that builds § 4 if he says go.
 
@@ -84,7 +84,7 @@ Nothing was dropped silently. Old line numbers are from `9a3ca76`'s `docs/import
 
 ---
 
-## 4. Code changes proposed (not started; needs Rick's go)
+## 4. Code changes (P1 to P7: BUILT 2026-12-27 on scripts branch `feat/p1-p7-weekly-command`, not merged; record in § 7)
 
 The SOP is as simple as the scripts allow. Four sources of friction can only be removed in the scripts. P1 is `docs/weekly-catalog-step.md` S3, already planned and unblocked (S2 has run on production); P2 to P7 are small and could ride in the same session.
 
@@ -123,8 +123,39 @@ Not proposed: dropping the weekly import (the shipment plan's D4, reaffirmed by 
 
 | # | Question | Default |
 |---|---|---|
-| Q1 | Build P1 to P7 now (the S3 session, plus the small ones)? | Yes, S3 with P2 to P7 in the same session; staging first, as the plan says |
+| Q1 | Build P1 to P7 now (the S3 session, plus the small ones)? | **ANSWERED 2026-12-27 (Rick): "Build P1 to P7 on staging", plus a visual process map of the catalog procedures in the SOP.** Both done (§ 7); the scripts branch awaits Rick's merge |
 | Q2 | Why was the 2027-01 import run first with `--skip-autoreserve`, then again? | **ANSWERED 2026-12-26 (Rick): no reason; the flag can be pulled.** The SOP stands as written (one run); P7 removes the flag |
 | Q3 | Lunar `1126DC0249`: cancelled (record Rejected by supplier) or still coming (clear the mark)? | Check Lunar's site |
 | Q4 | The three X-MEN '92 reservations still sit on the 2026-10 listing with 2027-01-13. Put the 2027-01 PRH file in `..\recheck\` and run the date step, or use Move reservations? | The date step: it is the SOP's route and needs no SQL |
 | Q5 | Commit these docs to `staging`? | **ANSWERED 2026-12-26: yes**, committed (`a71372d`); pushed with the Q2 record |
+| Q6 | Merge the scripts branch `feat/p1-p7-weekly-command` into the scripts repo's `main` (the folder production runs from)? | Rick's call. Suggested: read `git diff main..feat/p1-p7-weekly-command` for `import.js`, then merge; the next real run (the Friday run) is the first production exercise, so run `node .\weekly.js --plan` first and compare its two commands with what you would have typed |
+
+---
+
+## 7. Build record (2026-12-27)
+
+**What was built** (scripts repo, branch `feat/p1-p7-weekly-command`, cut from `main` at `28862de`; nothing committed to `main`, nothing pushed):
+
+| # | Where | What |
+|---|---|---|
+| P1 | new `weekly.js` | One command, one folder (`..\this-week\`). It classifies every `.csv` by its **header** (the date step's own `classifyFile`), takes the month of the newest Lunar Product Data file (or `--month=`), requires exactly one PRH file whose name carries that month, then runs `check-dates.js` and `import.js` as child processes with those files. **Deviation from `weekly-catalog-step.md` § 3.3, which said "calls the existing functions":** both scripts keep their logic in one long `main()`, so a spawn leaves the production path byte-for-byte alone and makes "what is written equals the two commands" true by construction. `--staging`, `--no-write`, `--plan` (run nothing), `--month=`, `--clear` (the old files to `..\old\<today>\`). It refuses a duplicate Lunar file for a month (the `(1)` download), a missing or doubled PRH file, no Lunar file, and every unknown flag. |
+| P2 | `check-dates.js` | `findNewerPrhOnDisk()` and a warning block when a PRH catalog newer than any supplied one sits in the folder above the date step's folder. |
+| P3 | `import.js`, `import-staging.js` | No shipment question unless shipment files are on the command line; prints where the shipment is loaded instead. |
+| P4 | both import scripts | `PINNED` message names the real fixes (the date step with the newer file; Run D). |
+| P5 | both import scripts | A closing checklist after a new-month import (deadline, Maintenance Mode, paper catalog, announcement email sent or NOT sent, Order Follow-Up); one line after a weekly run. |
+| P6 | `check-dates.js` | A PRH withdrawal question names the PRH months checked and warns about a newer file on disk. |
+| P7 | both import scripts | `--skip-autoreserve` removed; any unknown `--flag` is refused (the removed one with a specific message). An older month still skips auto-reserve by itself. |
+
+**Verified.**
+- Unit suite **599/599** (541 before; 58 new tests in three files). `import.js` and `import-staging.js` still differ only by the 33 environment lines, and the unit tests that assert it pass.
+- **Fourteen deliberate breakages**, one rule each (allow the removed flag again, bring the shipment question back, restore "repoint by hand", drop a checklist line, ignore the email status, drop the newer-month test, break the double-underscore pattern, withhold the context from the prompt, give a Lunar row the PRH lines, stop refusing a duplicate Lunar file, run the production import under `--staging`, drop `--no-write` from the import, pick the oldest month, reverse the two steps): each turned its named test red, and each file was restored and compared byte for byte.
+- **Staging, never production.** `node .\weekly.js --staging --no-write` on a scratch folder of copies of the real 2027-01 files ran both steps end to end. Its output, step by step, was compared with the two commands typed by hand on the same folder: **388 lines against 388 and 120 against 120, 0 differing** (times masked). The production state file `check-dates-state.json` was hashed before and after every run and did not change; the staging state file did (a `--no-write` date step still records what it saw, as the SOP says). The removed flag was refused by both import scripts and by `weekly.js` (exit 1). The P2 warning was seen live (a newer PRH file one folder up).
+- The six process maps were rendered to SVG and **looked at** (each read as a full-size screenshot); two were redrawn after the first look (map 1 had overlapping labels, and every decision diamond was too large).
+
+**Not verified, stated plainly.**
+1. **Nothing here has run against production.** The first production run is Rick's first real use after the merge. `weekly.js` writes to production whenever `--staging` is absent, after the same prompts the two scripts always asked.
+2. **A full write-mode run on staging was not done**, deliberately: `import-staging.js` Steps 8 and 9 are not optional and would purge staging usage events and write arrival outcomes on its open reservations (the 12-11 note in `weekly-catalog-step.md` § 8). The no-write comparison above stands in; the write path is the unchanged script.
+3. The P6 withdrawal prompt text was proved by a unit test with a candidate row built in the test, not seen live (staging had no candidate that day).
+4. The maps are drawn from the SOP text, not from the code, and were checked by reading; a Mermaid file can say something the SOP no longer does. The SOP says the text wins.
+5. `docs/import-sop.md` is correct for **`main` as it is today**; the places that change on merge are listed in its *One command: `weekly.js`* section. They have not been edited yet.
+6. `weekly.js` assumes the PRH file's **name** carries `YYYY_MM` (the import reads the month from the name too), so a PRH file renamed by hand is not found.
