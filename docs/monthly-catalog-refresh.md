@@ -255,8 +255,10 @@ Optional: append shipment invoice paths after the two catalog files — **any nu
 (one Lunar invoice plus one delivery-detail file per PRH delivery; format is detected from the file
 contents). Pass all of a week's files in the one run; a missing or repeated file skips the whole
 shipment import (the catalog part still runs). With none on the command line the script asks, taking
-one path per line until a blank line. Answer "n" to skip shipment import early in the month. The
-weekly procedure is `docs/import-sop.md` Run B.
+one path per line until a blank line. Answer "n" to skip shipment import early in the month. *(Since
+2026-12-13 the week's shipment is loaded in the app, and since 2026-12-26 the script's shipment
+arguments are only the fallback: `docs/shipment-upload-sop.md`.)* The weekly procedure is
+`docs/import-sop.md` Run C.
 
 **Confirm the catalog month at the prompt.** This matters most when importing
 a new month's files before the calendar month starts — type the correct

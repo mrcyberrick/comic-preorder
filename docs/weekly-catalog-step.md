@@ -199,7 +199,7 @@ code (6 days was workable).
 8. Rick's next real Run B then Run C are the first production exercise: Run B prints "left to the date step" lines and
    moves no dates; Run C applies them under its prompts.
 
-**S3. One command, one folder.** After S2 has run on production for one week without a surprise.
+**S3. One command, one folder.** After S2 has run on production for one week without a surprise. *(2026-12-26: `docs/import-simplification-2026-12.md` records the 2026-12-26 production run, a gap register and five small additions (P2 to P6) that can ride in this session; the SOP half of S3 is done there, as two runs built from the same two commands, until `weekly.js` exists. **Single-catalog loading and a per-store distributors setting are designed in `docs/single-catalog-import.md`; its slice B belongs inside this session's import changes.**)*
 1. Branch `feat/weekly-command`. `weekly.js` per § 3.3, calling the existing functions.
 2. Tests for the orchestration order and the folder rules (no network: inject the functions).
 3. Staging end to end: `weekly.js --staging --no-write`, then for real; compare its output with the sum of the two
