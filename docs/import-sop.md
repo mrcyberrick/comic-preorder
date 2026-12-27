@@ -1,9 +1,9 @@
 # Import SOP — Catalog data
 
-**STATUS:** REFERENCE · created 2026-09-06 · **rewritten 2026-12-26; process maps and the one-command form (`weekly.js`) added 2026-12-27.** Simplified to two commands and two runs. **Shipments moved out** to `docs/shipment-upload-sop.md`: the week's shipment is loaded in the app, not by a script. New: the monthly run puts the new month's PRH file in `..\recheck\` before the date step (the 2026-12-26 run did not, and three of its four withdrawal marks were false). Removed: the old revision sweep, the retired F164 section, and the "this read ... until <date>" history (all in git: `git log -p -- docs/import-sop.md`; the last full old version is `9a3ca76`). Gap register and an old-to-new map: `docs/import-simplification-2026-12.md`.
+**STATUS:** REFERENCE · created 2026-09-06 · **rewritten 2026-12-26; process maps and the one-command form (`weekly.js`) added 2026-12-27, and the script changes merged into the scripts repo's `main` the same day.** Simplified to two commands and two runs. **Shipments moved out** to `docs/shipment-upload-sop.md`: the week's shipment is loaded in the app, not by a script. New: the monthly run puts the new month's PRH file in `..\recheck\` before the date step (the 2026-12-26 run did not, and three of its four withdrawal marks were false). Removed: the old revision sweep, the retired F164 section, and the "this read ... until <date>" history (all in git: `git log -p -- docs/import-sop.md`; the last full old version is `9a3ca76`). Gap register and an old-to-new map: `docs/import-simplification-2026-12.md`.
 **Audience:** whoever runs the catalog import. Assumes portal logins and a working `.env` (see F131).
 **Scope:** the short, followable version, **catalog data only**: the monthly load (Run A) and the weekly check (Run C). The *why* behind each step lives in `docs/monthly-catalog-refresh.md` (canonical for **reasoning**); this file is canonical for **sequence**.
-**Last checked against the scripts:** scripts repo `main` at `28862de`, read 2026-12-26, and against the console of that day's production monthly run. **Seven script changes (P1 to P7, including the one-command `weekly.js`) are built on the scripts branch `feat/p1-p7-weekly-command` (2026-12-27) and are NOT merged. This file is correct for `main` as it stands, and marks each place the branch changes (see *One command: `weekly.js`*).** If `git log` in the scripts folder shows newer commits to `import.js`, `import-staging.js` or `check-dates.js`, re-check the prompts and the report table before trusting this file.
+**Last checked against the scripts:** scripts repo `main` at `0572d5b` (2026-12-27), which holds the seven changes P1 to P7 including the one-command `weekly.js`, and against the console of the 2026-12-26 production monthly run, which was made **before** them. **None of the seven has run against production yet; the first real run is V7** (see *One command: `weekly.js`*). If `git log` in the scripts folder shows newer commits to `import.js`, `import-staging.js` or `check-dates.js`, re-check the prompts and the report table before trusting this file.
 
 ---
 
@@ -69,7 +69,7 @@ Six pictures of the catalog procedures. Each sits beside the text it summarises;
 1. **The date step** (`check-dates.js`): corrects dates the distributors revised, and lists titles that may be withdrawn.
 2. **The import** (`import.js`): adds new titles, refreshes the rest, catches up subscribers, and closes reservations whose books are past on-sale.
 
-Run the date step first, then the import, then **read the report** (the section of that name below). The month is the only difference: Run A passes the **new** month's two files, Run C passes the **current** month's. **On the scripts branch, `node .\weekly.js` runs both for you from one folder** (*One command: `weekly.js`*, below).
+Run the date step first, then the import, then **read the report** (the section of that name below). The month is the only difference: Run A passes the **new** month's two files, Run C passes the **current** month's. **`node .\weekly.js` runs both for you from one folder** (*One command: `weekly.js`*, below); that is the normal way. *The date step* and *The import* describe the two commands it runs, for running one half alone or when `weekly.js` stops.
 
 **Everything runs from one folder:**
 
@@ -77,33 +77,34 @@ Run the date step first, then the import, then **read the report** (the section 
 cd C:\Users\richa\OneDrive\Documents\(Work)\BookStop\catalogs\scripts
 ```
 
-`import.js` = production. `import-staging.js` = staging; it takes the same arguments.
+`weekly.js` = production, `weekly.js --staging` = staging. Run by hand, `import.js` = production and `import-staging.js` = staging (same arguments), and `check-dates.js` = production and `check-dates.js --staging` = staging.
 
 ### Where the files go
 
 | File | Put it in | Where it comes from |
 |---|---|---|
-| Lunar **All Products CSV Order Form** (`Lunar Available Products - MMDDYYYY.csv`) | `..\recheck\` | Lunar → Resources. One file, every month |
-| PRH **Master Data**, one per live catalog month (`YYYY_MM_PRH_metadata_full_active.csv`) | `..\recheck\` | PRH → Master Data. **On Run A include the new month's.** On Run C include the current month's |
-| Lunar **Product Data** for the month you are importing (`Lunar_Product_Data_MMYY.csv`) | `..\` (one level up) | Lunar → Product Data. Only the last 3 months exist on the portal |
+| Lunar **All Products CSV Order Form** (`Lunar Available Products - MMDDYYYY.csv`) | `..\this-week\` | Lunar → Resources. One file, every month |
+| PRH **Master Data**, one per live catalog month (`YYYY_MM_PRH_metadata_full_active.csv`) | `..\this-week\` | PRH → Master Data. **On Run A include the new month's.** On Run C include the current month's |
+| Lunar **Product Data** for the month you are importing (`Lunar_Product_Data_MMYY.csv`) | `..\this-week\` | Lunar → Product Data. Only the last 3 months exist on the portal. **Download it again every run**: the folder starts empty |
 
-- **After the scripts branch is merged, all three kinds of file go in ONE folder, `..\this-week\`** (*One command: `weekly.js`*, below). Until then use the two folders in the table above.
-- **Empty `..\recheck\` first** (move last run's files to `..\old\`). The date step reads **every** `.csv` at the top of that folder, so two copies of a file, or last week's export, are read together. The `_frozen-do-not-use\` sub-folder is not read; leave it alone.
+- **All three kinds of file go in ONE folder, `..\this-week\`** (next to `scripts\`; `weekly.js` creates it, with instructions, the first time it runs). `weekly.js` tells what kind of file each is by its contents, but it reads the **month** from the name, so keep the downloaded names (`Lunar_Product_Data_MMYY.csv`, `YYYY_MM_PRH_metadata_full_active.csv`) (*One command: `weekly.js`*, below). **To run the two scripts by hand instead** (one half alone, or when `weekly.js` stops), the Lunar All Products and PRH files go in `..\recheck\` and the Lunar Product Data in `..\` (one level up), and you type the file names.
+- **Empty `..\this-week\` first:** `node .\weekly.js --clear` moves its `.csv` files to `..\old\<today>\`. The date step reads **every** `.csv` at the top of the folder, so two copies of a file, or last week's export, are read together (`weekly.js` refuses a duplicate Lunar Product Data or PRH file for the import month). The old `..\recheck\` folder, with its `_frozen-do-not-use\` sub-folder, is no longer read by `weekly.js`; leave it alone.
 - **Which PRH months:** the newest catalog and the two or three before it. **Never pull a frozen one.** About three months after its catalog date PRH stops revising a month, so its file reports the original date forever and the script would write that stale date over a correct one (F159, 2026-09-18). The 2026-12-26 run read 2026-10, 2026-11 and 2026-12 and reported 2026-08 as frozen. The report's `📥 NEXT RUN` list ranks months by reserved codes and **knows nothing about freezing**: ignore any month on the `🧊 FROZEN` list or older than about three months. **The script's own frozen-month guard covers only part of the job:** the withdrawal report and the unreserved PRH step skip frozen months, but the **reserved** date-correction step has none (F159 is still open), so for that half the only protection is **not putting a frozen file in the folder**.
 - **Judge a catalog's age by its date, not by the script's `unchanged ×N` counter.** It cannot tell "PRH stopped publishing" from "you re-supplied the same file" (measured false 2026-09-18).
-- **Typing file names:** press **Tab** to complete them. A mistyped name stops at `File not found` and nothing runs (the 2026-12-26 run typed `2027_01__PRH` with two underscores). If a download arrives as `... (1).csv`, delete the older copy so you know which one you are passing.
+- **`weekly.js` takes no file names:** it picks the files from the folder. **If you run the two scripts by hand,** press **Tab** to complete names: a mistyped name stops at `File not found` and nothing runs (the 2026-12-26 run typed `2027_01__PRH` with two underscores). If a download arrives as `... (1).csv`, delete the older copy so you know which one you are passing.
 
 ### Flags
 
 - `--no-write`: a dry run (both scripts). Prints what it would write and changes nothing. Always safe to use, and optional. **One limit:** `check-dates.js` still records what it saw in `check-dates-state.json` and writes its before-state log, and a dry run plus the real run on the same day count as **one** observation. Do not delete that file: the withdrawal report's two-run history lives in it.
-- `--skip-autoreserve`: `import.js` only. **Do not use it** (Rick, 2026-12-26: there was no reason to pass it on the 2027-01 load). The script already skips auto-reserve by itself when the month is older than the database's, so the flag has no remaining use. A new month imported with it gets no subscriber reservations until the import is run again. `main` still accepts it; the scripts branch removes it (P7), and the import then stops with a message saying why.
-- `--staging`: `check-dates.js` only; points it at staging. It still needs the production variables in `.env`. It keeps its own state file and logs (`-staging-` in the name), so a staging run never touches production's history.
+- `--skip-autoreserve`: **removed (2026-12-27, P7).** `import.js`, `import-staging.js` and `weekly.js` stop with a message if it is given, so do not use it. An older month already skips auto-reserve by itself, and a new month must not skip it (Rick, 2026-12-26: there was no reason to pass it on the 2027-01 load).
+- `--staging`: `check-dates.js` and `weekly.js`; points them at staging (`weekly.js --staging` runs `check-dates.js --staging` and `import-staging.js`). It still needs the production variables in `.env`. The date step keeps its own state file and logs (`-staging-` in the name), so a staging run never touches production's history.
+- `weekly.js` also takes `--plan`, `--clear` and `--month=YYYY-MM` (*One command: `weekly.js`*, below). Any other `--flag` is refused, not ignored.
 
 ---
 
-## One command: `weekly.js` (built 2026-12-27, not merged)
+## One command: `weekly.js` (built and merged 2026-12-27; not yet run on production)
 
-**Status.** Built on the scripts branch `feat/p1-p7-weekly-command` together with six smaller changes (the table below). Checked by the unit suite (599 passing; fourteen deliberate breakages each turned a named test red) and by a full dry run against **staging** (`--staging --no-write`, 2026-12-27) on copies of the real 2027-01 files. **It has never run against production.** Until the branch is merged into the scripts repo's `main`, `weekly.js` does not exist in the folder production is run from: use the two commands in the runs below.
+**Status.** Merged into the scripts repo's `main` (`0572d5b`, 2026-12-27) together with six smaller changes (the table below). Checked by the unit suite (599 passing; fourteen deliberate breakages each turned a named test red) and by a full dry run against **staging** (`--staging --no-write`, 2026-12-27) on copies of the real 2027-01 files, whose output matched the two commands typed by hand line for line. **It has never run against production.** **First production run (V7):** run `node .\weekly.js --plan` first, read the files and the two commands it shows, then run it for real, and record what you saw in `docs/weekly-catalog-step.md`.
 
 **What it is.** One command in place of Run A's steps 3 and 4 and Run C's steps 2 and 3, and one folder in place of two. It does not replace the two scripts. It picks the files, then runs `check-dates.js` and `import.js` in that order with their own prompts and checks, so what gets written is exactly what the two commands would write.
 
@@ -116,13 +117,13 @@ node .\weekly.js --clear      # the "empty the folder" step: move the folder's .
 
 It also takes `--no-write` (a dry run of both steps) and `--month=YYYY-MM` (import a month other than the newest one in the folder). The folder is `..\this-week\` unless you give another as the last argument; it is created, with instructions, the first time.
 
-**The folder.** Put every catalog download for the run in it: Lunar All Products, the PRH Master Data for each live month (on Run A include the new month's), and the Lunar Product Data for the month you are importing. It tells the files apart by their **contents**, not their names. The import month is the month of the newest Lunar Product Data file, and the PRH file for that month is the one whose name carries it. Empty the folder first (`--clear`).
+**The folder.** Put every catalog download for the run in it: Lunar All Products, the PRH Master Data for each live month (on Run A include the new month's), and the Lunar Product Data for the month you are importing. It tells the files apart by their **contents**, not their names. The import month is the month of the newest Lunar Product Data file, and the PRH file for that month is the one whose name carries it. Empty the folder first (`--clear`) and **download the Lunar Product Data again every run**. That file sits in the folder the date step reads, so the date step reads it too; it supplies only the codes the All Products export lacks (*The date step*).
 
 **It refuses, before running anything, when** two Lunar files claim the same month (the `(1)` duplicate download), the PRH file for the month is missing or there are two of it, there is no Lunar Product Data file, a Lunar file name carries no month, or `--month` names a month the folder does not hold. It **warns** when the folder holds more than one Lunar month (it may be a new-month import: check the month it picked) and ignores any file that is not a catalog file, reminding you the shipment goes in the app. It stops after the date step if that step fails.
 
 **Same answers.** The prompts are the ones described in this file and the answers do not change: Enter on the month; `n` to the email on Run A; `y` or `n` on Run C.
 
-### The six other changes on the same branch
+### The six other changes, merged with it
 
 | # | Change | What you notice |
 |---|---|---|
@@ -133,7 +134,7 @@ It also takes `--no-write` (a dry run of both steps) and `--month=YYYY-MM` (impo
 | P6 | The withdrawal question for a PRH title names the PRH months checked this run | If a newer PRH file is on disk it says so and tells you to answer N |
 | P7 | `--skip-autoreserve` is removed from both import scripts | The import stops with a message if it is given (an older month skips auto-reserve by itself; a new month must not) |
 
-**When the branch is merged,** the places in this file that change are: the shipment row in *Answering the prompts*; the `--skip-autoreserve` flag line; the `PINNED` and `Remember to turn Maintenance Mode OFF` rows in *Reading the report*; the two-folder layout in *Where the files go*; and the commands in Run A steps 2 to 4 and Run C steps 1 to 3 (they become `node .\weekly.js`). That pass is the whole job.
+**The two-command form still works,** and it is exactly what `weekly.js` runs. Use it to run one half alone, or if `weekly.js` stops (*The date step*, *The import*, and the by-hand folders in *Where the files go*).
 
 ---
 
@@ -143,7 +144,9 @@ It also takes `--no-write` (a dry run of both steps) and `--month=YYYY-MM` (impo
 node .\check-dates.js
 ```
 
-It reads `..\recheck\` and compares each file with the database. Apart from a withdrawal mark you confirm yourself, it **only ever changes `on_sale_date` and `foc_date` on rows that already exist**, and it is the **only** thing that does: the import writes dates only on titles it inserts (F188 S2).
+(By hand, from the scripts folder. `weekly.js` runs this for you, then the import.)
+
+It reads the folder of downloads (`..\this-week\` when `weekly.js` runs it, `..\recheck\` when you run it by hand) and compares each file with the database. Apart from a withdrawal mark you confirm yourself, it **only ever changes `on_sale_date` and `foc_date` on rows that already exist**, and it is the **only** thing that does: the import writes dates only on titles it inserts (F188 S2).
 
 **An old file is refused, not used.** A file more than 6 days older than the newest file in the folder is printed under `⚠️ STALE FILE(S), NOT USED` and read for nothing. **Download it again** and put the new copy in the folder. There is no override. (When a Lunar code is in both Lunar files, the All Products export's date wins.)
 
@@ -161,7 +164,7 @@ Before each write the script saves the old values to a log in the scripts folder
 
 > **The rule for `Mark as withdrawn?`: answer `N` unless you have checked.** A `y` makes every customer holding that title see "cannot arrive" on My List at once and lets them remove it, **even if it was ordered**. Absence from a file is evidence, not proof: a withdrawn title and one whose allocation merely closed look the same. Answer `y` only when **all** of these hold:
 > - You looked the title up on the **distributor's own site** and it is gone or cancelled.
-> - **For a PRH title: the new catalog month's PRH file is in `..\recheck\`.** PRH re-lists a title in a later month's file with a new date; it is not withdrawn. On 2026-12-26 three of the four `y` answers were X-MEN '92: INCURSIONS #1 covers that the 2027-01 PRH file lists (new in-store date 2027-03-10); the 2027-01 import cleared the three marks straight afterwards. The import used that file in the same session, but it was not in the folder when the date step ran.
+> - **For a PRH title: the new catalog month's PRH file is in the date step's folder.** The question itself lists the PRH months checked this run, and warns if a newer PRH file is on disk (then answer N). PRH re-lists a title in a later month's file with a new date; it is not withdrawn. On 2026-12-26 three of the four `y` answers were X-MEN '92: INCURSIONS #1 covers that the 2027-01 PRH file lists (new in-store date 2027-03-10); the 2027-01 import cleared the three marks straight afterwards. The import used that file in the same session, but it was not in the folder when the date step ran.
 > - If it was **ordered**, you will also record **Rejected by supplier** in the app (Order Follow-Up, or Ordering → All Orders → the title) so the order record nets to 0.
 >
 > If you cannot check, press Enter. A title that is still absent is offered again next week. A mark set by mistake on a PRH title is cleared by the next import that loads a file listing it (F146); otherwise it needs SQL.
@@ -174,11 +177,13 @@ Before each write the script saves the old values to a log in the scripts folder
 node .\import.js "..\Lunar_Product_Data_MMYY.csv" "..\recheck\YYYY_MM_PRH_metadata_full_active.csv"
 ```
 
-Pass the two files for the month you are importing: the **new** month on Run A, the **current** month on Run C. **No flags, one run.** The script works out for itself whether it is a new month, the same month, or an older one, and says which (`🆕 New month`, `♻️ Same month`, `⏪ Older month`). Running it again is safe (see *Re-run safety*).
+(By hand: the two file names are typed, and these are the by-hand folders. `weekly.js` runs this for you with the files it picked from `..\this-week\`.)
+
+Pass the two files for the month you are importing: the **new** month on Run A, the **current** month on Run C (`weekly.js` passes them for you). **No flags, one run.** The script works out for itself whether it is a new month, the same month, or an older one, and says which (`🆕 New month`, `♻️ Same month`, `⏪ Older month`). Running it again is safe (see *Re-run safety*).
 
 ### Answering the prompts
 
-Up to six questions; three of them are guards that appear only when something looks wrong.
+Up to six questions; three of them are guards that appear only when something looks wrong. **There is no question about shipments** (P3): the import prints `No shipment files given. The week's shipment is loaded in the app (This Week, Import shipment).` and goes on. Shipment files put on the command line still load: that is the fallback in [shipment-upload-sop.md](shipment-upload-sop.md).
 
 | Prompt | Answer |
 |---|---|
@@ -187,7 +192,6 @@ Up to six questions; three of them are guards that appear only when something lo
 | `LUNAR ITEM CODE / CONFIRMED MONTH MISMATCH … type "yes"` | **STOP.** The Lunar codes' embedded month disagrees with what you typed. This is the exact shape of a past incident that mislabelled a whole file |
 | `CROSS-MONTH COLLISION … type "yes"` | **STOP.** Signature of a file already imported once under the wrong month. (The plain line `N incoming item(s) already exist under a different catalog_month` is **not** this guard: on a new month it is normal, PRH re-lists titles. It read 15 on 2026-12-26) |
 | `Record these as ordered?` (new month only) | Run E recorded the order, so on a clean month the script prints `nothing to confirm` and does not ask. If it lists titles: **Enter records every one as ordered**, `none` skips all, or type the numbers to **exclude**. Press Enter only for titles you really ordered |
-| `Do you have shipment invoices to import this run? (y/n)` | **`n`, always.** The shipment is loaded in the app (Run B). `y` is the script fallback described in [shipment-upload-sop.md](shipment-upload-sop.md). **After the merge this question is not asked** unless shipment files are on the command line (P3) |
 | `Send catalog notification email to all customers? (y/n)` | **Run A: `n`.** Run C: **`y`** to announce a new month that has not been announced yet, or as a reminder to check My List and the order deadline; **`n`** otherwise. See *Run A, step 6* |
 
 **The three "type yes to continue" guards are stop signs, not speed bumps.** Each exists because a real import went wrong in exactly that way. One more warning is not a question: if the month is more than one month from the calendar month the script prints `"YYYY-MM" is N months in the past/future … Double-check this is intended`. Read it.
@@ -208,10 +212,10 @@ The map covers the lines that need you; the tables below also cover the lines th
 |---|---|---|
 | `A CATALOG FILE PRODUCED NO RECORDS (F157)` | The import **aborted before writing anything** | Re-download the named file and run again (Troubleshooting) |
 | `Ignored N subscription(s) and M catalog row(s) from other shops (F164)`, or `... rows arrived without tenant_id — skipping auto-reserve (F164)` | The same-shop guard fired. Neither line has ever printed | **Stop and report.** Do not run again until someone has looked |
-| `⚠️ N reserved title(s) PINNED to a superseded listing (F122)` | A title was re-listed under a newer month with a new date, but its reservations still point at the old row. **Run A:** with the new month's PRH file in `..\recheck\` the date step should already have fixed the date, so anything still listed here probably has a different problem | If the two dates differ, put the newer month's file in `..\recheck\` and run the date step again; the `STRANDED` correction sets the old row's date. If it is a recode (the code changed), **Run D-MOVE**. The script's own wording says "repoint by hand"; that is out of date (the scripts branch rewrites it, P4) |
+| `⚠️ N reserved title(s) PINNED to a superseded listing (F122)` | A title was re-listed under a newer month with a new date, but its reservations still point at the old row. **Run A:** with the new month's PRH file in the folder the date step should already have fixed the date, so anything still listed here probably has a different problem | If the two dates differ, put the newer month's file in the folder and run again; the date step's `STRANDED` correction sets the old row's date. If it is a recode (the code changed), **Run D-MOVE**. The script prints these same two fixes under the line (P4) |
 | `N preorder(s) about to be auto-fulfilled; M with no shipment record`, then `N title(s) are about to be marked fulfilled with nothing showing they arrived` and the list | Books the customer will be told "Order placed" for with nothing showing they arrived. **The list overstates**: the fulfil step holds back any title with no shipment record until **14 days after its on-sale date** (F155). Compare `Auto-fulfilled N`: on 2026-12-26 the first line said 170 and 162 were fulfilled; the other 8 reservations (7 titles, on sale 12-16 and 12-23) had no shipment record and stayed open | Open **Order Follow-Up** (Customers mode) and give each such title a decision: Received, Didn't arrive, Damaged or Can't get it. Held-back titles close on their own once 14 days have passed, so decide before then |
 | `order_deadline cleared — set the new cycle's deadline` (new month only) | The import clears the deadline on purpose | Set it in the close-out (Run A, step 6) |
-| `Remember to turn Maintenance Mode OFF` (new month only) | | Run A, step 6. The scripts branch replaces this line with the whole close-out checklist (P5) |
+| `New month: still to do` and a tick-list (new month only) | The import's closing checklist (P5): Order Deadline, Maintenance Mode OFF, print the paper catalog, whether the announcement email was sent, Order Follow-Up. A weekly run prints one line pointing at Order Follow-Up instead | Run A, step 6 |
 | Auto-reserve line, `Matched … To insert N` (new month) | Subscribers' standard covers reserved for the new month | **A `To insert` of 0 on a real new month is a problem** (2026-12-26: 75 subscriptions, 40 inserted). Say so before going on |
 | `🔁 LIKELY RECODES` | A reserved Lunar code missing from the export while another listing in a different month has the same UPC | If Lunar confirms the recode, **Run D-MOVE** |
 | `📅 CHECK THESE DATES BY HAND on Lunar's site` | Reserved Lunar titles in-store within 35 days but absent from the export, so no file can correct their date | Look each up on Lunar's site |
@@ -221,6 +225,7 @@ The map covers the lines that need you; the tables below also cover the lines th
 | `✋ PREVIOUSLY CORRECTED; CHECK BY HAND` | Listings whose value an earlier hand fix set, held out so the date step does not undo it (F159) | Check Lunar's site; correct by hand if needed |
 | `🔎 WITHDRAWAL CANDIDATES` | Titles absent from their **own** source on two runs on different dates | One question each; **the rule is in *The date step*** |
 | `⚠️ STALE FILE(S), NOT USED` | A file older than the rest of the folder | Download it again (*The date step*) |
+| `⚠️ A NEWER PRH CATALOG IS ON DISK BUT NOT IN THIS RUN'S FOLDER` | A newer PRH master-data file sits in the folder above the date step's folder but was not part of this run (P2). Without it, titles PRH moved into that month look withdrawn | Copy the file into the run's folder and run again **before answering any withdrawal question** |
 
 **Cancelled titles (`⛔`).** Confirm each on Lunar's site, then:
 
@@ -242,6 +247,7 @@ The map covers the lines that need you; the tables below also cover the lines th
 | `Withdrawal marking is retired from the import (F165 S1) …` | The import never marks anything withdrawn. Its wording about `check-dates.js` is out of date: the report exists |
 | `N already marked (...), kept as marked (F180)` | A reservation whose arrival status a person set (Received, Didn't arrive, Damaged, Can't get it) was left as marked. The fulfil step is safe to run twice |
 | `Auto-fulfilled N preorder(s)`, `Purged N usage_events row(s)`, `✅ Archived …`, `Purged … stale unreserved rows`, `Deduped …` | What the script did on its own (below) |
+| `📦 No shipment files given. The week's shipment is loaded in the app (This Week, Import shipment).` | Normal (P3). The import did not touch the shipment; Run B did |
 
 **Three dry-run lines that are not problems** (a `--no-write` import pretends to write and gets nothing back): `No order_deadline row on record … nothing to clear`; `Catalog rows fetched: 0` with `No new auto-reserves needed` (the new month's rows were not written, so there is nothing to match); and `Archived  reservation(s)` / `Purged  stale unreserved rows` with no number.
 
@@ -261,21 +267,21 @@ Open **Order Follow-Up** (Customers mode, above the tabs). **Never Arrived** is 
 `https://pulllist.app/admin.html` → **Ordering** mode → **Maintenance Mode** switch in the dashboard header → ON (the switch only appears in Ordering mode). Customers see a holding page; you can still browse. If Run E's step E12 left it on, it is already on.
 
 ### 2. Get the files
-Empty `..\recheck\` (old files to `..\old\`), then download as in *Where the files go*: Lunar All Products and **PRH Master Data for the live months and for the NEW month** into `..\recheck\`, and the new month's Lunar Product Data into `..\`.
+Empty `..\this-week\` (`node .\weekly.js --clear` moves the old files to `..\old\<today>\`), then download as in *Where the files go*, all into `..\this-week\`: Lunar All Products, **PRH Master Data for the live months and for the NEW month**, and the new month's Lunar Product Data.
 
-**The new month's PRH file in `..\recheck\` is the step that was missing on 2026-12-26.** Without it the date step cannot see that PRH moved a title into the new month, so it offers false withdrawal candidates and leaves moved titles on the wrong date.
+**The new month's PRH file in the folder is the step that was missing on 2026-12-26.** Without it the date step cannot see that PRH moved a title into the new month, so it offers false withdrawal candidates and leaves moved titles on the wrong date. The date step now warns when a newer PRH file is on disk but not in the folder (P2); it cannot warn about a file you have not downloaded.
 
-### 3. The date step
-`node .\check-dates.js`, answering as in *The date step*. Do this **before** the import so the dates are right when the import runs.
+### 3. Run `node .\weekly.js`: the date step
+`node .\weekly.js` starts with the date step (`check-dates.js`); answer its questions as in *The date step*. It runs **before** the import so the dates are right when the import runs. (`node .\weekly.js --plan` first shows which files it chose and the two commands, and runs nothing.)
 
-### 4. The import
-`node .\import.js "..\Lunar_Product_Data_MMYY.csv" "..\recheck\YYYY_MM_PRH_metadata_full_active.csv"`, with the **new** month's two files. Press Enter on the month. Answer `n` to shipments and `n` to the email. **One run, no flags.** Do not run it a second time to make auto-reserve happen: the new-month sequence reserves subscribers' standard covers itself (step 5 of the script, after the withdrawal-mark clear).
+### 4. The import (the same command carries on)
+When the date step finishes, `weekly.js` runs `import.js` with the **new** month's two files, which it picked from the folder. Press Enter on the month and answer `n` to the email. **One run, no flags.** Do not run it a second time to make auto-reserve happen: the new-month sequence reserves subscribers' standard covers itself (step 5 of the script, after the withdrawal-mark clear).
 
 ### 5. Read the report
-*Reading the report*, above. On a new month expect: `🆕 New month`, `N new row(s)` equal to the month's rows, archived and purged counts, `order_deadline cleared`, an auto-reserve line with `To insert` above 0, and `Remember to turn Maintenance Mode OFF`.
+*Reading the report*, above. On a new month expect: `🆕 New month`, `N new row(s)` equal to the month's rows, archived and purged counts, `order_deadline cleared`, an auto-reserve line with `To insert` above 0, and the closing checklist (`New month: still to do`).
 
 ### 6. Close out
-Tick each one:
+The import prints a tick-list like this one at its end (without the SQL check) and says whether the announcement email was sent. Tick each one:
 - [ ] **Verify the load.** Supabase → SQL Editor:
   ```sql
   SELECT catalog_month, distributor, COUNT(*) AS items,
@@ -290,7 +296,7 @@ Tick each one:
 - [ ] **Turn Maintenance Mode OFF** (same header switch). The catalog is live.
 - [ ] **Print the in-store paper catalog:** Paper Orders → **Print Catalog** (Run E, E10).
 - [ ] **Order Follow-Up pass** (*Reading the report*, last section).
-- [ ] **Note that the announcement email has not been sent.** You answered `n`, so customers have not been told the new month is open. Send it from the **next Run C**, answering `y` at the email prompt (after the deadline is set and Maintenance Mode is off, so the link they click works and says the right deadline). It is the only trace of this step; nothing else reminds you.
+- [ ] **Note that the announcement email has not been sent.** You answered `n`, so customers have not been told the new month is open. Send it from the **next Run C**, answering `y` at the email prompt (after the deadline is set and Maintenance Mode is off, so the link they click works and says the right deadline). The import's closing checklist prints `Announcement email: NOT sent` as a reminder.
 
 ---
 
@@ -299,7 +305,7 @@ Tick each one:
 The week's Lunar and PRH shipment invoices are loaded from **This Week → ⇪ Import shipment**, not with a script. The full procedure, the first-upload check, the **late file** recipe and the script **fallback** are in **[shipment-upload-sop.md](shipment-upload-sop.md)**. Two things matter here:
 
 - **It has the Tuesday deadline**, so do it first, then Run C.
-- **Answer `n`** to "Do you have shipment invoices to import this run?" in Run C. The script's shipment path is the fallback only. (On the scripts branch the question is not asked.)
+- **The import no longer asks about shipments** (P3). The script's own shipment path is the fallback only, and runs only if shipment files are put on the command line.
 
 ---
 
@@ -310,15 +316,15 @@ Keeps the catalog, the dates and the subscribers right between monthly loads. **
 ![Map 3. Run C: after Run B, get the files, the date step, the import with the email decision, then read the report and Order Follow-Up.](img/import-map-3-run-c.svg)
 
 ### 1. Get the files
-Empty `..\recheck\` (old files to `..\old\`). Download **Lunar All Products** and **PRH Master Data for each live catalog month, current month included**, into `..\recheck\`. The current month's Lunar Product Data is the file you imported in Run A; it stays in `..\`.
+Empty `..\this-week\` (`node .\weekly.js --clear`). Download into it **Lunar All Products**, **PRH Master Data for each live catalog month, current month included**, and **the current month's Lunar Product Data** (download it again: the folder starts empty, and the portal keeps the last three months).
 
-### 2. The date step
-`node .\check-dates.js`, answering as in *The date step*.
+### 2. Run `node .\weekly.js`: the date step
+`node .\weekly.js` starts with the date step; answer its questions as in *The date step*.
 
-### 3. The import
-`node .\import.js "..\Lunar_Product_Data_MMYY.csv" "..\recheck\YYYY_MM_PRH_metadata_full_active.csv"`, with the **current** month's files (the month the database is on, which changes after each Run A). Press Enter on the month, answer **`n`** to shipments, and decide the email (`y` to announce a new month you have not announced yet, or as a reminder; `n` otherwise). The F157 file check still runs: if one of the two files is wrong the run aborts before writing anything.
+### 3. The import (the same command carries on)
+When the date step finishes, `weekly.js` runs `import.js` with the **current** month's files (the month the database is on, which changes after each Run A; it takes the newest Lunar Product Data file in the folder). Press Enter on the month and decide the email (`y` to announce a new month you have not announced yet, or as a reminder; `n` otherwise). The F157 file check still runs: if one of the two files is wrong the run aborts before writing anything.
 
-Order does not matter between steps 2 and 3 (the import no longer writes dates on existing titles), but the date step first is the habit, and it is the same order as Run A.
+`weekly.js` always runs the date step first, the same order as Run A (the import no longer writes dates on existing titles, so the order matters little).
 
 ### 4. Read the report
 *Reading the report*, including the Order Follow-Up pass. A week with nothing in the "need you" table and nothing waiting in Order Follow-Up is a finished week.
@@ -356,7 +362,7 @@ not, and this section does not apply.
 *(Operator shortcut, from the scripts folder: search Lunar's latest export by the title's UPC; the same UPC under
 a different `Code` is a recode.)*
 ```powershell
-Select-String -Path "..\recheck\Lunar Available Products*.csv" -Pattern "70985304127601411"
+Select-String -Path "..\this-week\Lunar Available Products*.csv" -Pattern "70985304127601411"
 ```
 
 ### D-MOVE. Move the reservations (use this first)
@@ -639,7 +645,7 @@ You do not trigger any of these; they are listed so the console output is readab
 | Date step, every run | Compares each file with the database; writes corrected dates on existing rows **after your `y`**; lists withdrawal candidates and marks one **only after your `y`** |
 | Import, every run | Parses and normalises both files; **aborts if either produced no records (F157)**; saves `normalized_catalog.json` (next to the Lunar file); cross-month collision pre-check; catalog upsert (UUIDs preserved, so reservations survive); **writes dates only on titles it inserts**; clears withdrawal flags for titles that reappeared (it never sets one) |
 | Import, new month only | Archives past reservations into `reservation_history`; purges stale unreserved catalog rows; dedupes stale-month rows; removes items the distributor dropped; asks to confirm the closing cycle's open orders; **clears the order deadline** |
-| Import, new month or same month | Auto-reserves subscribers' standard covers (skipped for an older month, or on `main` with `--skip-autoreserve`) |
+| Import, new month or same month | Auto-reserves subscribers' standard covers (skipped for an older month) |
 | Import, every run | Purges `usage_events` older than 90 days; reports the about-to-be-fulfilled titles, then closes past-on-sale reservations (anything with no arrival evidence is held back until 14 days after its on-sale date) |
 | Import, only if shipment files are given | Loads them: the fallback in [shipment-upload-sop.md](shipment-upload-sop.md) |
 
@@ -675,8 +681,10 @@ Maintenance Mode does not fully prevent it. It only hides the customer pages whe
 | `FATAL: SUPABASE_URL_PROD does not point at the production Supabase project` | The `.env` points at the wrong project. The script refuses rather than writing to the wrong database |
 | `❌ File not found: …` | A file name was mistyped (or the file is not where the command says). Nothing ran. Press **Tab** to complete names, or copy the name from Explorer |
 | `A CATALOG FILE PRODUCED NO RECORDS (F157)` | **The run aborted before writing anything; nothing was changed.** One of the two files yielded zero usable records. Almost always the wrong file, an empty export, or a changed export format. The message prints both counts (raw rows can look plausible while every row fails). Re-download the named file and run again. There is no override, and that is deliberate |
-| `⚠️ STALE FILE(S), NOT USED` (date step) | A file in `..\recheck\` is more than 6 days older than the newest. Download it again and replace it, or take it out. Until then its titles read as "catalog not pulled" |
-| `No .csv files in …\recheck` or `Skipped (unrecognised header)` (date step) | The folder is empty, or the file is not a Lunar All Products export or a PRH master-data file. Re-download it |
+| `⚠️ STALE FILE(S), NOT USED` (date step) | A file in the run's folder (`..\this-week\`) is more than 6 days older than the newest. Download it again and replace it, or take it out. Until then its titles read as "catalog not pulled" |
+| `No .csv files in …\recheck` (or `…\this-week`) or `Skipped (unrecognised header)` (date step) | The folder is empty, or the file is not a Lunar All Products export or a PRH master-data file. Re-download it |
+| `weekly.js` stops with `❌` before anything runs (`Two Lunar Product Data files claim …`, `No PRH master-data file for …`, `No Lunar Product Data (catalog) file …`, `Unknown flag …`) | It checked the folder first, and **nothing ran**. The message names the file or flag. Fix the folder (delete the duplicate, download the missing file) or the command, and run again. `node .\weekly.js --plan` shows what it chose |
+| `--skip-autoreserve was removed …` | Run again without the flag (P7) |
 | `VERIFICATION FAILED` (date step) | Stop. A write did not read back as expected. The before-state log in the scripts folder (`check-dates-log-DATE.json`, `check-dates-unreserved-log-DATE.json`) has the exact old values. Tell Claude what the screen said |
 | I answered `y` to a withdrawal question by mistake | A PRH title is cleared by the next import that loads a file listing it (it prints `reappeared — clearing`). Otherwise it needs SQL: tell Claude. Its before-state is in that day's `check-dates-log-DATE.json` |
 | Tuesday's newsletter is empty, stale or did not send | Not a catalog-run problem: the import publishes nothing (F135 S4). Check that week's shipment rows landed (Run B), then the `weekly-pull-feed` repo's Actions log (the Monday preflight and the Tuesday send) |
@@ -693,7 +701,7 @@ They need all of these, and two of them cannot be recovered from any repo (F131)
 2. **`.env`**: local-only, in no repo. Variable names are listed in `.env.example`
 3. **Lunar and PRH retailer portal logins**: the irreplaceable one
 4. Admin access to the app, for Maintenance Mode, the Order Deadline, Order Follow-Up and the shipment upload
-5. Knowledge that PRH and Lunar All Products files go in `scripts\..\recheck\` and Lunar Product Data in `scripts\..\` (one level above `scripts\`)
+5. Knowledge that all three catalog downloads (Lunar All Products, PRH Master Data, Lunar Product Data) go in `scripts\..\this-week\`, one level above `scripts\`, and that `node .\weekly.js` does the rest
 
 ---
 
@@ -711,4 +719,4 @@ For anyone holding older notes. Old names map as follows; the full old-to-new ta
 ## What changed on 2026-12-27
 
 - **New: six process maps** (*The process maps*), one beside each procedure they summarise. Sources in `docs/img/`.
-- **New: *One command: `weekly.js`*.** Seven script changes (P1 to P7) are built on a scripts branch and **not merged**; the section says what each does and which lines of this file change on merge. Nothing else in this file was changed for them, so the text still describes `main`.
+- **New: *One command: `weekly.js`*.** Seven script changes (P1 to P7) were built and **merged into the scripts repo's `main`** the same day (`0572d5b`). This file now describes them: the file layout (*Where the files go*), the flags, the shipment question (gone), the `PINNED`, close-out and new P2 rows in *Reading the report*, Run A steps 2 to 6, Run B's note, Run C steps 1 to 3, maps 2, 3 and 5, and the troubleshooting rows. **Not yet run on production** (V7). The two-command form still works and is what `weekly.js` runs.

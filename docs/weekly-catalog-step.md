@@ -1,6 +1,6 @@
 # One weekly catalog step: one set of files, one writer of dates (F188, F187, D4's follow-up)
 
-**STATUS:** IN PROGRESS · plan written 2026-12-11 (Rick: "I agree with the approach. Make the plan ready for a new CLI agent session") · **S1 DONE 2026-12-11 (scripts `main` `e054d3a`, pushed; V1 and V2 green; V7 for S1 is Rick's next real Run C)** · **D3-D7 ANSWERED 2026-12-11 (Rick: "defaults", § 4)** · **S2 DONE 2026-12-11 (scripts `main` `28862de`, pushed; V3, V4, V5 green; D7 counted; V7 is Rick's next real Run B and Run C, so F187 and F188 stay OPEN until then); S3 follows after S2 has run on production for a week** · scripts repo only (`catalogs\scripts`), plus `docs/import-sop.md` (S1 and S2 edited it; S3 rewrites Run B and Run C as one) · no SQL, no web code, no Edge Function · findings=F188 (S1 fixed the file choice, S2 the two writers; OPEN until V7), F187 (fixed by S2; OPEN until V7)
+**STATUS:** IN PROGRESS · plan written 2026-12-11 (Rick: "I agree with the approach. Make the plan ready for a new CLI agent session") · **S1 DONE 2026-12-11 (scripts `main` `e054d3a`, pushed; V1 and V2 green; V7 for S1 is Rick's next real Run C)** · **D3-D7 ANSWERED 2026-12-11 (Rick: "defaults", § 4)** · **S2 DONE 2026-12-11 (scripts `main` `28862de`, pushed; V3, V4, V5 green; D7 counted; V7 is Rick's next real Run B and Run C, so F187 and F188 stay OPEN until then); S3 (`weekly.js`) BUILT AND MERGED 2026-12-27 (scripts `main` `0572d5b`, pushed; the SOP edited for it; V7, the first real run, is open)** · scripts repo only (`catalogs\scripts`), plus `docs/import-sop.md` (S1 and S2 edited it; S3 rewrites Run B and Run C as one) · no SQL, no web code, no Edge Function · findings=F188 (S1 fixed the file choice, S2 the two writers; OPEN until V7), F187 (fixed by S2; OPEN until V7)
 
 **Audience:** a CLI agent session working in the private scripts repo, with Rick in the loop for every production run.
 
@@ -128,7 +128,7 @@ fixes covers, titles, prices and descriptions, catches up new subscribers (Step 
   their environment (decide in S3 from the code; do not invent a third convention).
 - `check-dates.js` and Run B's `import.js` invocation stay usable as fallbacks. The SOP's Run B and Run C become one
   "Weekly catalog run".
-- **BUILT 2026-12-27 (scripts branch `feat/p1-p7-weekly-command`, not merged), with one deviation:** `weekly.js` runs the two scripts as **child processes** instead of calling their functions (both keep their logic in one long `main()`, so a spawn leaves the production path untouched and makes "the writes equal the two commands" structural). The shipment is no longer part of the command: the app loads it (shipment upload S5), and the import stops asking about it (P3). Record, evidence and what was not verified: `docs/import-simplification-2026-12.md` § 7.
+- **BUILT AND MERGED 2026-12-27 (scripts `main` `0572d5b`, pushed), with one deviation:** `weekly.js` runs the two scripts as **child processes** instead of calling their functions (both keep their logic in one long `main()`, so a spawn leaves the production path untouched and makes "the writes equal the two commands" structural). The shipment is no longer part of the command: the app loads it (shipment upload S5), and the import stops asking about it (P3). Record, evidence and what was not verified: `docs/import-simplification-2026-12.md` § 7.
 
 ---
 
@@ -246,7 +246,8 @@ Teardown after every staging check: what a check changed is restored and read ba
 
 **S3**
 - [x] `weekly.js` built with tests (599/599 unit suite) and **V6 green in its no-write form on staging** (2026-12-27: the output of `weekly.js` and of the two commands typed by hand matched line for line, 0 differing); SOP updated for it (`docs/import-sop.md`, *One command: `weekly.js`*, written for `main` as it stands, with the merge-time edits listed).
-- [ ] Merged into the scripts repo's `main` and pushed (Rick's call); the SOP's merge-time edits made; V7 recorded (Rick's first real run); STATUS COMPLETE.
+- [x] Merged into the scripts repo's `main` and pushed *(2026-12-27: fast-forward to `0572d5b`, `origin/main` confirmed, 599/599 on `main`)*; the SOP's merge-time edits made *(2026-12-27)*.
+- [ ] V7 recorded (Rick's first real run, `node .\weekly.js --plan` first); STATUS COMPLETE.
 
 ---
 

@@ -110,9 +110,7 @@ upsert refresh runs). The notification email is your call: see "Answering the pr
 [import-sop.md](import-sop.md) (`y` to announce a new month not yet announced, or as a reminder; `n`
 otherwise).
 
-With the shipment files on the command line, the script does **not** ask "Do you have shipment
-invoices?". Leave them off and, **on `main` today,** it asks, then takes one path per line until a blank
-line. **On the scripts branch `feat/p1-p7-weekly-command` (built 2026-12-27, not merged) it never asks:** with no
+The script no longer asks "Do you have shipment invoices?" (P3, merged 2026-12-27): with no
 shipment files given it prints that the week's shipment is loaded in the app, so the fallback needs the files on
 the command line. `weekly.js` does not pass shipment files; use `import.js` directly for the fallback.
 

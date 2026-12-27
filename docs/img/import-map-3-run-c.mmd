@@ -1,8 +1,8 @@
 flowchart TD
   B0["Run B first<br/>(this week's shipment is loaded in the app)"]:::app
-  C1["1. Get the files<br/>Lunar All Products<br/>PRH Master Data for each live month,<br/>the current month included<br/>the current month's Lunar Product Data"]:::app
-  C2["2. The date step<br/>check-dates.js<br/>answer its questions"]:::script
-  C3["3. The import<br/>import.js, the CURRENT month's two files<br/>Enter on the month, n to shipments"]:::script
+  C1["1. Get the files, all into ONE folder<br/>Lunar All Products<br/>PRH Master Data for each live month,<br/>the current month included<br/>the current month's Lunar Product Data"]:::app
+  C2["2. Run weekly.js<br/>it starts with the date step<br/>answer its questions"]:::script
+  C3["3. The same command goes on to the import<br/>the CURRENT month's two files<br/>Enter on the month"]:::script
   EM{{"Email prompt:<br/>has the new month been announced?"}}:::you
   EY["y<br/>(announce the new month,<br/>or send a reminder)"]:::app
   EN["n"]:::app

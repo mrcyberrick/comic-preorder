@@ -1,6 +1,6 @@
 # Import process: simplification and gap register (2026-12-26)
 
-**STATUS:** SOP HALF DONE 2026-12-26 (docs only; `docs/import-sop.md` rewritten, `docs/shipment-upload-sop.md` created; committed to `staging` 2026-12-26) · **CODE HALF BUILT 2026-12-27 ON A SCRIPTS BRANCH, NOT MERGED** (§ 4 and § 7; branch `feat/p1-p7-weekly-command`, the same work as `docs/weekly-catalog-step.md` S3; staging-verified, never run on production) · process maps added to the SOP 2026-12-27 · findings=none filed (F189 is still the next free ID)
+**STATUS:** SOP HALF DONE 2026-12-26 (docs only; `docs/import-sop.md` rewritten, `docs/shipment-upload-sop.md` created; committed to `staging` 2026-12-26) · **CODE HALF BUILT 2026-12-27 AND MERGED THE SAME DAY** (§ 4 and § 7; scripts repo `main` `0572d5b`, pushed; the same work as `docs/weekly-catalog-step.md` S3; staging-verified, **never run on production: V7 is Rick's first real run**) · the SOP's merge-time edits made 2026-12-27 · process maps added to the SOP 2026-12-27 · findings=none filed (F189 is still the next free ID)
 
 **Audience:** Rick, and the CLI session that builds § 4 if he says go.
 
@@ -84,7 +84,7 @@ Nothing was dropped silently. Old line numbers are from `9a3ca76`'s `docs/import
 
 ---
 
-## 4. Code changes (P1 to P7: BUILT 2026-12-27 on scripts branch `feat/p1-p7-weekly-command`, not merged; record in § 7)
+## 4. Code changes (P1 to P7: BUILT AND MERGED 2026-12-27, scripts `main` `0572d5b`; record in § 7)
 
 The SOP is as simple as the scripts allow. Four sources of friction can only be removed in the scripts. P1 is `docs/weekly-catalog-step.md` S3, already planned and unblocked (S2 has run on production); P2 to P7 are small and could ride in the same session.
 
@@ -123,18 +123,18 @@ Not proposed: dropping the weekly import (the shipment plan's D4, reaffirmed by 
 
 | # | Question | Default |
 |---|---|---|
-| Q1 | Build P1 to P7 now (the S3 session, plus the small ones)? | **ANSWERED 2026-12-27 (Rick): "Build P1 to P7 on staging", plus a visual process map of the catalog procedures in the SOP.** Both done (§ 7); the scripts branch awaits Rick's merge |
+| Q1 | Build P1 to P7 now (the S3 session, plus the small ones)? | **ANSWERED 2026-12-27 (Rick): "Build P1 to P7 on staging", plus a visual process map of the catalog procedures in the SOP.** Both done (§ 7); merged under Q6 |
 | Q2 | Why was the 2027-01 import run first with `--skip-autoreserve`, then again? | **ANSWERED 2026-12-26 (Rick): no reason; the flag can be pulled.** The SOP stands as written (one run); P7 removes the flag |
 | Q3 | Lunar `1126DC0249`: cancelled (record Rejected by supplier) or still coming (clear the mark)? | Check Lunar's site |
 | Q4 | The three X-MEN '92 reservations still sit on the 2026-10 listing with 2027-01-13. Put the 2027-01 PRH file in `..\recheck\` and run the date step, or use Move reservations? | The date step: it is the SOP's route and needs no SQL |
 | Q5 | Commit these docs to `staging`? | **ANSWERED 2026-12-26: yes**, committed (`a71372d`); pushed with the Q2 record |
-| Q6 | Merge the scripts branch `feat/p1-p7-weekly-command` into the scripts repo's `main` (the folder production runs from)? | Rick's call. Suggested: read `git diff main..feat/p1-p7-weekly-command` for `import.js`, then merge; the next real run (the Friday run) is the first production exercise, so run `node .\weekly.js --plan` first and compare its two commands with what you would have typed |
+| Q6 | Merge the scripts branch `feat/p1-p7-weekly-command` into the scripts repo's `main` (the folder production runs from)? | **ANSWERED 2026-12-27 (Rick: "merge the scripts branch into main", then "push the scripts repo main").** Fast-forwarded to `0572d5b` (no merge commit); 599/599 on `main` after the merge; pushed, `origin/main` confirmed. The next real run (the Friday run) is the first production exercise, so run `node .\weekly.js --plan` first and compare its two commands with what you would have typed |
 
 ---
 
 ## 7. Build record (2026-12-27)
 
-**What was built** (scripts repo, branch `feat/p1-p7-weekly-command`, cut from `main` at `28862de`; nothing committed to `main`, nothing pushed):
+**What was built** (scripts repo, branch `feat/p1-p7-weekly-command`, cut from `main` at `28862de`; **fast-forward merged into `main` as `0572d5b` and pushed later the same day**, after the build and the checks below):
 
 | # | Where | What |
 |---|---|---|
@@ -157,5 +157,5 @@ Not proposed: dropping the weekly import (the shipment plan's D4, reaffirmed by 
 2. **A full write-mode run on staging was not done**, deliberately: `import-staging.js` Steps 8 and 9 are not optional and would purge staging usage events and write arrival outcomes on its open reservations (the 12-11 note in `weekly-catalog-step.md` § 8). The no-write comparison above stands in; the write path is the unchanged script.
 3. The P6 withdrawal prompt text was proved by a unit test with a candidate row built in the test, not seen live (staging had no candidate that day).
 4. The maps are drawn from the SOP text, not from the code, and were checked by reading; a Mermaid file can say something the SOP no longer does. The SOP says the text wins.
-5. `docs/import-sop.md` is correct for **`main` as it is today**; the places that change on merge are listed in its *One command: `weekly.js`* section. They have not been edited yet.
+5. *(Written before the merge: "`docs/import-sop.md` is correct for `main` as it is today; the places that change on merge are listed in its *One command* section; they have not been edited yet.")* **Done 2026-12-27, after the merge:** the SOP was edited for it (file layout, flags, prompts, report rows including the new P2 row, Run A, Run B, Run C, troubleshooting, and maps 2, 3 and 5 redrawn and looked at). **Not verified:** that those edits match what the scripts print on a real production run (V7).
 6. `weekly.js` assumes the PRH file's **name** carries `YYYY_MM` (the import reads the month from the name too), so a PRH file renamed by hand is not found.
