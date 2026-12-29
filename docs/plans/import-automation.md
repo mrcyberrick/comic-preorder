@@ -1,6 +1,6 @@
 # Import automation: one command, linked to the bagging list
 
-**STATUS:** PLANNED 2026-12-28, NOT STARTED · design only: no code, SQL, staging or production run · findings=none filed · sections A to F are the design, built on Rick's answers; the six answers in § 7 are his decisions (2026-12-28)
+**STATUS:** IN PROGRESS · PR 1 MERGED 2026-12-28 (scripts PR #1, `main` `0830ea3`; not yet run on production) · PRs 2 to 8 not started · findings=none filed · sections A to F are the design, built on Rick's answers; the six answers in § 7 are his decisions (2026-12-28)
 
 **Audience:** Rick, and the CLI session that builds each PR.
 

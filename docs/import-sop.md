@@ -3,7 +3,7 @@
 **STATUS:** REFERENCE · created 2026-09-06 · **rewritten 2026-12-26; process maps and the one-command form (`weekly.js`) added 2026-12-27, and the script changes merged into the scripts repo's `main` the same day.** Simplified to two commands and two runs. **Shipments moved out** to `docs/shipment-upload-sop.md`: the week's shipment is loaded in the app, not by a script. New: the monthly run puts the new month's PRH file in `..\recheck\` before the date step (the 2026-12-26 run did not, and three of its four withdrawal marks were false). Removed: the old revision sweep, the retired F164 section, and the "this read ... until <date>" history (all in git: `git log -p -- docs/import-sop.md`; the last full old version is `9a3ca76`). Gap register and an old-to-new map: `docs/import-simplification-2026-12.md`.
 **Audience:** whoever runs the catalog import. Assumes portal logins and a working `.env` (see F131).
 **Scope:** the short, followable version, **catalog data only**: the monthly load (Run A) and the weekly check (Run C). The *why* behind each step lives in `docs/monthly-catalog-refresh.md` (canonical for **reasoning**); this file is canonical for **sequence**.
-**Last checked against the scripts:** scripts repo `main` at `0572d5b` (2026-12-27), which holds the seven changes P1 to P7 including the one-command `weekly.js`, and against the console of the 2026-12-26 production monthly run, which was made **before** them. **None of the seven has run against production yet; the first real run is V7** (see *One command: `weekly.js`*). If `git log` in the scripts folder shows newer commits to `import.js`, `import-staging.js` or `check-dates.js`, re-check the prompts and the report table before trusting this file.
+**Last checked against the scripts:** scripts repo `main` at `0830ea3` (2026-12-28), which holds the seven changes P1 to P7 including the one-command `weekly.js`, plus the PRH live-month rule (scripts PR #1), and against the console of the 2026-12-26 production monthly run, which was made **before** them. **None of these has run against production yet; the first real run is V7** (see *One command: `weekly.js`*). If `git log` in the scripts folder shows newer commits to `import.js`, `import-staging.js` or `check-dates.js`, re-check the prompts and the report table before trusting this file.
 
 ---
 
@@ -89,8 +89,8 @@ cd C:\Users\richa\OneDrive\Documents\(Work)\BookStop\catalogs\scripts
 
 - **All three kinds of file go in ONE folder, `..\this-week\`** (next to `scripts\`; `weekly.js` creates it, with instructions, the first time it runs). `weekly.js` tells what kind of file each is by its contents, but it reads the **month** from the name, so keep the downloaded names (`Lunar_Product_Data_MMYY.csv`, `YYYY_MM_PRH_metadata_full_active.csv`) (*One command: `weekly.js`*, below). **To run the two scripts by hand instead** (one half alone, or when `weekly.js` stops), the Lunar All Products and PRH files go in `..\recheck\` and the Lunar Product Data in `..\` (one level up), and you type the file names.
 - **Empty `..\this-week\` first:** `node .\weekly.js --clear` moves its `.csv` files to `..\old\<today>\`. The date step reads **every** `.csv` at the top of the folder, so two copies of a file, or last week's export, are read together (`weekly.js` refuses a duplicate Lunar Product Data or PRH file for the import month). The old `..\recheck\` folder, with its `_frozen-do-not-use\` sub-folder, is no longer read by `weekly.js`; leave it alone.
-- **Which PRH months:** the newest catalog and the two or three before it. **Never pull a frozen one.** About three months after its catalog date PRH stops revising a month, so its file reports the original date forever and the script would write that stale date over a correct one (F159, 2026-09-18). The 2026-12-26 run read 2026-10, 2026-11 and 2026-12 and reported 2026-08 as frozen. The report's `📥 NEXT RUN` list ranks months by reserved codes and **knows nothing about freezing**: ignore any month on the `🧊 FROZEN` list or older than about three months. **The script's own frozen-month guard covers only part of the job:** the withdrawal report and the unreserved PRH step skip frozen months, but the **reserved** date-correction step has none (F159 is still open), so for that half the only protection is **not putting a frozen file in the folder**.
-- **Judge a catalog's age by its date, not by the script's `unchanged ×N` counter.** It cannot tell "PRH stopped publishing" from "you re-supplied the same file" (measured false 2026-09-18).
+- **Which PRH months:** the current calendar month, the two months before it, and any newer month that is out. In late December 2026 that is 2026-10, 2026-11, 2026-12 and 2027-01. PRH stops updating older months, so their files keep the original dates (F159). If an older one is in the folder, the date step names it under `⚠️ PRH FILE(S) NOT USED` and reads nothing from it.
+- **Download the PRH full file, not the weekly delta** (`..._PRH_metadata_delta_D....csv`). The scripts cannot read deltas yet. A delta left in the folder is named and not used, as long as it keeps PRH's file name: renamed, it looks like a full file and most of that month's titles would read as withdrawn.
 - **`weekly.js` takes no file names:** it picks the files from the folder. **If you run the two scripts by hand,** press **Tab** to complete names: a mistyped name stops at `File not found` and nothing runs (the 2026-12-26 run typed `2027_01__PRH` with two underscores). If a download arrives as `... (1).csv`, delete the older copy so you know which one you are passing.
 
 ### Flags
@@ -147,6 +147,8 @@ node .\check-dates.js
 (By hand, from the scripts folder. `weekly.js` runs this for you, then the import.)
 
 It reads the folder of downloads (`..\this-week\` when `weekly.js` runs it, `..\recheck\` when you run it by hand) and compares each file with the database. Apart from a withdrawal mark you confirm yourself, it **only ever changes `on_sale_date` and `foc_date` on rows that already exist**, and it is the **only** thing that does: the import writes dates only on titles it inserts (F188 S2).
+
+**An older PRH month or a weekly delta is not used either.** Both are listed under `⚠️ PRH FILE(S) NOT USED` (*Where the files go*).
 
 **An old file is refused, not used.** A file more than 6 days older than the newest file in the folder is printed under `⚠️ STALE FILE(S), NOT USED` and read for nothing. **Download it again** and put the new copy in the folder. There is no override. (When a Lunar code is in both Lunar files, the All Products export's date wins.)
 
@@ -225,6 +227,7 @@ The map covers the lines that need you; the tables below also cover the lines th
 | `✋ PREVIOUSLY CORRECTED; CHECK BY HAND` | Listings whose value an earlier hand fix set, held out so the date step does not undo it (F159) | Check Lunar's site; correct by hand if needed |
 | `🔎 WITHDRAWAL CANDIDATES` | Titles absent from their **own** source on two runs on different dates | One question each; **the rule is in *The date step*** |
 | `⚠️ STALE FILE(S), NOT USED` | A file older than the rest of the folder | Download it again (*The date step*) |
+| `⚠️ PRH FILE(S) NOT USED` | An older PRH month, a weekly delta, or a file with no readable month. Nothing in it was read | Older month: nothing, or take it out of the folder. Delta: make sure that month's **full** file is in the folder. No readable month: download it again |
 | `⚠️ A NEWER PRH CATALOG IS ON DISK BUT NOT IN THIS RUN'S FOLDER` | A newer PRH master-data file sits in the folder above the date step's folder but was not part of this run (P2). Without it, titles PRH moved into that month look withdrawn | Copy the file into the run's folder and run again **before answering any withdrawal question** |
 
 **Cancelled titles (`⛔`).** Confirm each on Lunar's site, then:
@@ -376,7 +379,7 @@ use it; D1 to D4 below are fallbacks.**
    you pick it. Two listings with the same UPC in the **same** month are different products (a paid and a free
    bundle, a pallet and a bundle of five) and are never suggested.
 3. The move does **not** change dates. The weekly recheck corrects them once the listing holds a reservation (the
-   platform operator runs it; PRH catalogs older than about three months are not rechecked).
+   platform operator runs it; PRH catalogs more than two months old are not rechecked).
 4. Tick **"carry the order record"** only after you have confirmed in the Lunar portal that your order carried
    over to the new code. Leave it unticked otherwise. It adds a −N under the old code and a +N under the new
    one; the record is append-only, so a mistake is fixed with another adjustment, never an edit.
@@ -720,3 +723,10 @@ For anyone holding older notes. Old names map as follows; the full old-to-new ta
 
 - **New: six process maps** (*The process maps*), one beside each procedure they summarise. Sources in `docs/img/`.
 - **New: *One command: `weekly.js`*.** Seven script changes (P1 to P7) were built and **merged into the scripts repo's `main`** the same day (`0572d5b`). This file now describes them: the file layout (*Where the files go*), the flags, the shipment question (gone), the `PINNED`, close-out and new P2 rows in *Reading the report*, Run A steps 2 to 6, Run B's note, Run C steps 1 to 3, maps 2, 3 and 5, and the troubleshooting rows. **Not yet run on production** (V7). The two-command form still works and is what `weekly.js` runs.
+
+## What changed on 2026-12-28
+
+- **One rule for which PRH months count:** the current month, the two before it, and newer ones (it was "about three months"). The date step now refuses older PRH files for reserved titles too, so a frozen file left in the folder can no longer change a date.
+- **PRH weekly deltas are refused by name** until the scripts can read them.
+- **Gone from the report:** the `🧊 FROZEN` list and the `unchanged ×N` counter. The `📥 NEXT RUN` list no longer suggests months the script refuses.
+- Scripts PR #1, `main` `0830ea3`. The plan for the rest is `docs/plans/import-automation.md`.
