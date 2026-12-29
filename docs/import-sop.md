@@ -267,7 +267,7 @@ Open **Order Follow-Up** (Customers mode, above the tabs). **Never Arrived** is 
 
 ### What the bagging list shows from these runs
 
-**On staging now; on the live site once it is promoted.** Open **Bagging**:
+On the live site since 2026-12-28. Open **Bagging**:
 
 - **`Dates checked … · Import …`**, on the page and on each printed card. From the eighth day after the last date step it turns amber and adds "over 7 days ago": run the date step before you trust the list.
 - **Moved from this week**, on a customer's card: titles that were due that week and now have another date, with the new date. They are not in the item count or total.
@@ -749,4 +749,4 @@ For anyone holding older notes. Old names map as follows; the full old-to-new ta
 - **New in the report:** `📰 PRH STATUS CHANGES`, report only for now.
 - **Gone from the report:** the `🧊 FROZEN` list and the `unchanged ×N` counter. So is the `📥 NEXT RUN` list: the file list replaces it.
 - **The bagging list shows moved titles and when the dates were last checked** (*What the bagging list shows from these runs*). The scripts save the two dates; nothing changes in what you type.
-- Scripts PRs #1 to #3, `main` `93171dd`; web PRs #209 and #210. The plan for the rest is `docs/plans/import-automation.md`.
+- Scripts PRs #1 to #3, `main` `93171dd`; web PRs #209 to #211. The plan for the rest is `docs/plans/import-automation.md`.
