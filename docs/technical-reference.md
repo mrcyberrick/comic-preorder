@@ -1126,6 +1126,27 @@ from F117 without re-reading the rows.
   posture. Corrections are service-role SQL, not an app path.
 - Customer-facing reads go through the `get_ordered_codes()` RPC (§ 6.8), never
   directly — RLS here is admin-only.
+
+### 4.12 `catalog_date_moves`
+
+One row each time a catalog title's in-store date changes. **Live on staging and production since 2026-12-28**
+(`docs/sql/2026-12-28-catalog-date-moves.sql`; no backfill, so history starts then).
+
+| Column | Type | Nullable | Default |
+|---|---|---|---|
+| `id` | uuid | NO | `gen_random_uuid()` |
+| `tenant_id` | uuid | NO | — |
+| `catalog_id` | uuid | NO | — |
+| `old_date` | date | NO | — |
+| `new_date` | date | NO | — |
+| `moved_at` | timestamptz | NO | `now()` |
+
+- **Written only by a trigger:** `trg_catalog_record_date_move` (AFTER UPDATE OF `on_sale_date` on `catalog`), which calls
+  `record_catalog_date_move()`. It fires whoever makes the change. A blank date being filled in or cleared is not a move.
+- **RLS:** the shop's own admins can SELECT. No client writes; `anon` has no privilege.
+- **FKs:** `tenant_id` and `catalog_id`, both ON DELETE CASCADE, so a purged listing takes its history with it.
+- **Indexes:** `(tenant_id, old_date)` and `(catalog_id, moved_at DESC)`.
+
 ---
 
 ## 5. Views

@@ -1,8 +1,12 @@
--- STATUS: staging=APPLIED 2026-12-28 | prod=PENDING
+-- STATUS: staging=APPLIED 2026-12-28 | prod=APPLIED 2026-12-28
 -- (F105) This line is the applied-state record. Update it the moment you run this file. Keep it on ONE line.
 -- EVIDENCE (staging, 2026-12-28, pasted by Rick from the SQL Editor): pre-check false / 0 / date; probe before the change
 -- "DATE MOVES NOT APPLIED"; verdict true / 1 / authenticated:SELECT / trg_catalog_record_date_move:O; shops
 -- demoshop,raysandjudys,riverside-comics; probe after the change "DATE MOVES PASS: checks 1 2 3 4 5 6 7 8".
+-- EVIDENCE (PRODUCTION, 2026-12-28): Rick pasted the probe before ("DATE MOVES NOT APPLIED") and after ("DATE MOVES PASS:
+-- checks 1 2 3 4 5 6 7 8"). The pre-check and verdict were not pasted. Checked from outside with the public key: production
+-- answers 42501 permission denied for this table and PGRST205 not found for a made-up name, so the table is there and
+-- signed-out visitors are refused.
 -- =====================================================================
 -- catalog_date_moves: remember a title's previous in-store date
 -- Plan: docs/plans/import-automation.md, section A (PR 2). Operator: Rick (Supabase SQL Editor).
