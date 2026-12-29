@@ -1,0 +1,21 @@
+flowchart LR
+  r1["A CATALOG FILE PRODUCED<br/>NO RECORDS (F157)"]:::see --> a1["Nothing was written.<br/>Re-download that file, run again"]:::stop
+  r2["Ignored ... from other shops<br/>or rows without tenant_id (F164)"]:::see --> a2["STOP and report.<br/>Do not run again"]:::stop
+  r3["N reserved titles PINNED to a<br/>superseded listing (F122)"]:::see --> d1{{"Only the date moved,<br/>or did the code change?"}}:::you
+  d1 -->|"date only"| a3["Put the newer month's PRH file in the<br/>date step's folder and run it again"]:::script
+  d1 -->|"code changed"| a4["RUN D<br/>Move reservations"]:::app
+  r4["LIKELY RECODES"]:::see --> a4
+  r5["N about to be auto-fulfilled /<br/>FULFILLED with no arrival judgement"]:::see --> a5["Order Follow-Up:<br/>Received, Didn't arrive,<br/>Damaged or Can't get it"]:::app
+  r6["N reserved titles the distributor<br/>shows as CANCELLED"]:::see --> d2{{"Check Lunar's site.<br/>Where does the title stand?"}}:::you
+  d2 -->|"our in-store date passed"| a6["Order Follow-Up:<br/>Didn't arrive"]:::app
+  d2 -->|"ordered, date not passed"| a7["Rejected by supplier"]:::app
+  d2 -->|"never ordered"| a8["Cancel the reservation<br/>by impersonating the customer"]:::app
+  r7["CHECK THESE DATES BY HAND<br/>PREVIOUSLY CORRECTED, CHECK BY HAND"]:::see --> a9["Look each up on Lunar's site<br/>and correct by hand if needed"]:::app
+  r8["Auto-reserve: To insert 0<br/>on a real new month"]:::see --> a10["A problem.<br/>Say so before going on"]:::stop
+  r9["WITHDRAWAL CANDIDATES"]:::see --> a11["One question each:<br/>the date-step map"]:::script
+  r10["A NEWER PRH CATALOG IS ON DISK<br/>BUT NOT IN THIS RUN'S FOLDER"]:::see --> a12["Copy the file into the folder and run<br/>again, before answering any<br/>withdrawal question"]:::script
+  classDef see fill:#f1f5f9,stroke:#475569,color:#0f172a
+  classDef app fill:#dbeafe,stroke:#1d4ed8,color:#0f172a
+  classDef script fill:#fef3c7,stroke:#b45309,color:#0f172a
+  classDef you fill:#fee2e2,stroke:#b91c1c,color:#0f172a
+  classDef stop fill:#fecaca,stroke:#991b1b,color:#0f172a

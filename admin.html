@@ -1081,6 +1081,7 @@
 <script src="vendor/supabase.min.js"></script>
 <script src="config.js"></script>
 <script src="app.js"></script>
+<script src="bagging-moves.js"></script>
 <script src="vendor/qrcode-generator.js"></script>
 <script>
 (async () => {
@@ -5220,6 +5221,55 @@ There is no undo in the app.`);
   // Uses DateUtils from app.js as the single source of truth.
   let weekAnchorMonday = null;
 
+  // Titles whose in-store date moved (docs/plans/import-automation.md § 4 A).
+  // Returns { movedOut: [preorder rows that were in this week and are not now],
+  // movesById: Map<catalog id, moves[]> }, or null when it could not be read:
+  // the list itself must still load, so the caller only says the notes are missing.
+  async function loadDateMoves(weekStart, weekEnd, arrivingIds) {
+    try {
+      const out = await fetchAllRows(() => db.from('preorders').select(`
+          id, user_id, quantity, arrival_outcome, created_at,
+          catalog!inner(
+            id, distributor, item_code, isbn, upc, title, on_sale_date, withdrawn_at,
+            catalog_date_moves!inner(id)
+          )
+        `)
+        .gte('catalog.catalog_date_moves.old_date', weekStart)
+        .lte('catalog.catalog_date_moves.old_date', weekEnd)
+        .order('id'));
+      if (out.error) throw out.error;
+      const movedOut = out.data.filter(p => {
+        const d = p.catalog?.on_sale_date;
+        return d && (d < weekStart || d > weekEnd);
+      });
+      const ids = [...new Set([...arrivingIds, ...movedOut.map(p => p.catalog.id)])];
+      const movesById = new Map();
+      for (let i = 0; i < ids.length; i += 100) {
+        const res = await fetchAllRows(() => db.from('catalog_date_moves')
+          .select('catalog_id, old_date, new_date, moved_at')
+          .in('catalog_id', ids.slice(i, i + 100)).order('id'));
+        if (res.error) throw res.error;
+        res.data.forEach(m => {
+          if (!movesById.has(m.catalog_id)) movesById.set(m.catalog_id, []);
+          movesById.get(m.catalog_id).push(m);
+        });
+      }
+      return { movedOut, movesById };
+    } catch (e) {
+      console.error('Bagging list: date moves could not be read:', e?.message || e);
+      return null;
+    }
+  }
+
+  // When the scripts last checked dates and last imported (§ 4 B). '' before the
+  // first recorded run, or if it cannot be read.
+  async function runDatesHtml() {
+    const { data } = await db.from('app_settings').select('key, value').in('key', ['last_date_check', 'last_catalog_import']);
+    const byKey = Object.fromEntries((data || []).map(r => [r.key, r.value]));
+    const line = BaggingMoves.runDatesLine({ dateCheck: byKey.last_date_check, catalogImport: byKey.last_catalog_import, now: new Date() });
+    return line ? `<div class="bagging-run-dates${line.stale ? ' is-stale' : ''}">${escapeHtml(line.text)}</div>` : '';
+  }
+
   async function renderThisWeek() {
     const currentMon = DateUtils.weekRange().start;
     if (!weekAnchorMonday) weekAnchorMonday = currentMon;
@@ -5312,7 +5362,7 @@ There is no undo in the app.`);
       not_arrived:   'Did not arrive',
       damaged:       'Arrived damaged',
     };
-    const arriving = (data || []).map(p => {
+    const withStatus = p => {
       const c = p.catalog || {};
       const isWithdrawn = !!c.withdrawn_at;
       const isRejected  = !isWithdrawn && p.arrival_outcome !== 'arrived'
@@ -5326,10 +5376,30 @@ There is no undo in the app.`);
                          : isRejected  ? 'Rejected by the supplier'
                          : markedReason,
       };
-    });
+    };
+    const arriving = (data || []).map(withStatus);
 
-    if (!arriving.length) {
-      headerEl.innerHTML = `
+    // Moved titles: a note under the title in its new week, and a "Moved from this
+    // week" list in the old one. A moved title that will not arrive at all is left
+    // out here; its new week says why under "Not arriving this week".
+    const [moves, runDates] = await Promise.all([
+      loadDateMoves(weekStart, weekEnd, [...new Set(arriving.map(p => p.catalog?.id).filter(Boolean))]),
+      runDatesHtml(),
+    ]);
+    const movesOf = p => moves?.movesById.get(p.catalog?.id);
+    arriving.forEach(p => {
+      p.movedNote = BaggingMoves.movedInNote({ currentDate: p.catalog?.on_sale_date, moves: movesOf(p), weekStart, weekEnd });
+    });
+    const movedOut = (moves?.movedOut || []).map(withStatus).filter(p => !p.isUnavailable).map(p => ({
+      ...p,
+      movedNote: BaggingMoves.movedOutNote({
+        currentDate: p.catalog.on_sale_date, moves: movesOf(p), reservedAt: p.created_at, weekStart, weekEnd,
+      }),
+    })).filter(p => p.movedNote);
+    const movesMissing = moves ? '' : '<div class="bagging-run-dates is-stale">Could not check for moved titles. Reload to try again.</div>';
+
+    if (!arriving.length && !movedOut.length) {
+      headerEl.innerHTML = runDates + movesMissing + `
         <div style="color:var(--text-muted);font-size:0.85rem">
           No reservations arriving <strong style="color:var(--text-secondary)">${weekDisplay}</strong>
         </div>`;
@@ -5388,15 +5458,17 @@ There is no undo in the app.`);
                       text-transform:uppercase;color:var(--text-muted)">Est. Value</div>
           <div style="font-weight:700;color:var(--success)">$${totalValue.toFixed(2)}</div>
         </div>
-      </div>`;
+      </div>${runDates}${movesMissing}`;
 
     // Group by customer
     const grouped = {};
-    arriving.forEach(p => {
+    const groupOf = p => {
       const key = p.customer_name;
-      if (!grouped[key]) grouped[key] = { user_id: p.user_id, items: [] };
-      grouped[key].items.push(p);
-    });
+      if (!grouped[key]) grouped[key] = { user_id: p.user_id, items: [], moved: [] };
+      return grouped[key];
+    };
+    arriving.forEach(p => groupOf(p).items.push(p));
+    movedOut.forEach(p => groupOf(p).moved.push(p));
 
     // F72 S3: computed once per render, not per customer card — plan/name
     // don't change mid-render, and this feeds every card's print header below.
@@ -5476,7 +5548,7 @@ There is no undo in the app.`);
           return `
             <li class="bagging-row" style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:0.92rem">
               <input type="checkbox" class="bagging-check" ${p.fulfilled ? 'checked' : ''} aria-label="Picked up ${escapeHtml(c.title || '')}">
-              <span style="flex:1">${escapeHtml(c.title || '—')}${qtyTxt}</span>
+              <span style="flex:1">${escapeHtml(c.title || '—')}${qtyTxt}${p.movedNote ? `<span class="bagging-moved-note">${escapeHtml(p.movedNote)}</span>` : ''}</span>
               ${codeTxt}
               <span style="font-weight:600;color:var(--text-secondary);white-space:nowrap">$${unit.toFixed(2)}</span>
             </li>`;
@@ -5498,6 +5570,19 @@ There is no undo in the app.`);
             </ul>
           </div>` : '';
 
+        // Titles that were due this week and now have another date. Not counted
+        // above: they are not in this week's shipment.
+        const movedItems = group.moved.slice().sort((a, b) => (a.catalog.title || '').localeCompare(b.catalog.title || ''));
+        const movedHtml = movedItems.length ? `
+          <div class="bagging-moved-out" style="margin-top:8px;padding-top:6px;border-top:1px dashed var(--border);font-size:0.78rem;color:var(--text-muted)">
+            <div style="font-weight:600;color:var(--text-secondary);margin-bottom:2px">
+              Moved from this week (${movedItems.length})
+            </div>
+            <ul style="list-style:none;padding:0;margin:0">
+              ${movedItems.map(p => `<li>${escapeHtml(p.catalog.title || '—')}: ${escapeHtml(p.movedNote)}</li>`).join('')}
+            </ul>
+          </div>` : '';
+
         // Customer engagement S5: paper customers only, print-only — a QR
         // straight to the "Claim your pull list" panel (?claim=<code>, S5's
         // own code mode), the only print surface that names an individual
@@ -5512,7 +5597,10 @@ There is no undo in the app.`);
         return `
           <div class="customer-group bagging-customer-card" data-user-id="${group.user_id}">
             <div class="bagging-print-header">
-              <div style="font-weight:700">Bagging List &middot; ${weekDisplay}</div>
+              <div>
+                <div style="font-weight:700">Bagging List &middot; ${weekDisplay}</div>
+                ${runDates}${movesMissing}
+              </div>
               <div style="display:flex;align-items:center;gap:8px">
                 <div style="text-align:right">
                   ${printStoreLine}
@@ -5526,11 +5614,11 @@ There is no undo in the app.`);
                 <div class="customer-group-name">${escapeHtml(name)}</div>
                 <div class="customer-group-meta">${totalQty} item${totalQty!==1?'s':''} · Est. $${total.toFixed(2)}</div>
               </div>
-              <button class="btn btn-secondary btn-sm bagging-email-btn no-print"
+              ${items.length ? `<button class="btn btn-secondary btn-sm bagging-email-btn no-print"
                       data-user-id="${group.user_id}" data-user-name="${escapeHtml(name)}"
                       ${canEmailWeek ? `title='Send "your books are in" reminder email'` : 'disabled title="This week has not arrived yet — email becomes available once it starts"'}>
                 <span style="font-size:0.9rem">&#9993;</span>&nbsp;Email
-              </button>
+              </button>` : ''}
             </div>
             <div class="customer-group-body" style="display:block">
               <ul style="list-style:none;padding:0;margin:0">
@@ -5540,6 +5628,7 @@ There is no undo in the app.`);
                 TOTAL:&nbsp;<span style="color:var(--accent);min-width:80px;text-align:right">$${total.toFixed(2)}</span>
               </div>
               ${notArrivingHtml}
+              ${movedHtml}
             </div>
           </div>`;
       }).join('');

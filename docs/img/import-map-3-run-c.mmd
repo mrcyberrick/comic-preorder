@@ -1,0 +1,20 @@
+flowchart TD
+  B0["Run B first<br/>(this week's shipment is loaded in the app)"]:::app
+  C1["1. Get the files, all into ONE folder<br/>Lunar All Products<br/>the current month's PRH full file<br/>each live month's PRH weekly file<br/>the current month's Lunar Product Data"]:::app
+  C2["2. Run weekly.js<br/>it starts with the date step<br/>answer its questions"]:::script
+  C3["3. The same command goes on to the import<br/>the CURRENT month's two files<br/>Enter on the month"]:::script
+  EM{{"Email prompt:<br/>has the new month been announced?"}}:::you
+  EY["y<br/>(announce the new month,<br/>or send a reminder)"]:::app
+  EN["n"]:::app
+  C4{{"4. Read the report<br/>and open Order Follow-Up<br/>Anything needs a decision?"}}:::you
+  ACT["Act on it<br/>(the report map)"]:::you
+  DONE["A finished week"]:::ok
+  B0 --> C1 --> C2 --> C3 --> EM
+  EM -->|"not yet announced,<br/>or a reminder"| EY --> C4
+  EM -->|"already announced"| EN --> C4
+  C4 -->|"yes"| ACT --> DONE
+  C4 -->|"no"| DONE
+  classDef app fill:#dbeafe,stroke:#1d4ed8,color:#0f172a
+  classDef script fill:#fef3c7,stroke:#b45309,color:#0f172a
+  classDef you fill:#fee2e2,stroke:#b91c1c,color:#0f172a
+  classDef ok fill:#dcfce7,stroke:#15803d,color:#0f172a
