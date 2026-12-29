@@ -12,6 +12,7 @@
 --
 -- ORDER, on staging first, then on production. Each numbered block is its OWN run (the SQL Editor shows only the
 -- last statement's result).
+-- If the editor asks about row level security, choose to run WITHOUT its help: the script sets it itself.
 --   1. PRE-CHECK    2. PROBE (must fail)    3. THE CHANGE    4. VERDICT    5. PROBE again (must pass)
 -- =====================================================================
 
@@ -47,21 +48,23 @@ BEGIN
     RAISE EXCEPTION 'DATE MOVES NOT APPLIED: the table does not exist';
   END IF;
 
-  SELECT u.tenant_id, u.id INTO v_home, v_admin
-    FROM user_profiles u
-   WHERE u.is_admin AND EXISTS (SELECT 1 FROM catalog c WHERE c.tenant_id = u.tenant_id AND c.on_sale_date IS NOT NULL)
-   ORDER BY (SELECT count(*) FROM catalog c WHERE c.tenant_id = u.tenant_id) DESC, u.id LIMIT 1;
-  SELECT id INTO v_customer    FROM user_profiles WHERE tenant_id =  v_home AND NOT COALESCE(is_admin, false) ORDER BY id LIMIT 1;
-  SELECT id INTO v_other_admin FROM user_profiles WHERE tenant_id <> v_home AND is_admin ORDER BY id LIMIT 1;
-  SELECT id, on_sale_date INTO v_cat, v_old FROM catalog
-   WHERE tenant_id = v_home AND on_sale_date IS NOT NULL ORDER BY id LIMIT 1;
+  -- Values are set with := on purpose. The Supabase editor reads "SELECT ... INTO name" as creating a table and
+  -- adds its own lines in the middle of the block, which breaks it (seen on staging, 2026-12-28).
+  v_admin := (SELECT u.id FROM user_profiles u
+    WHERE u.is_admin AND EXISTS (SELECT 1 FROM catalog c WHERE c.tenant_id = u.tenant_id AND c.on_sale_date IS NOT NULL)
+    ORDER BY (SELECT count(*) FROM catalog c WHERE c.tenant_id = u.tenant_id) DESC, u.id LIMIT 1);
+  v_home        := (SELECT tenant_id FROM user_profiles WHERE id = v_admin);
+  v_customer    := (SELECT id FROM user_profiles WHERE tenant_id =  v_home AND NOT COALESCE(is_admin, false) ORDER BY id LIMIT 1);
+  v_other_admin := (SELECT id FROM user_profiles WHERE tenant_id <> v_home AND is_admin ORDER BY id LIMIT 1);
+  v_cat := (SELECT id FROM catalog WHERE tenant_id = v_home AND on_sale_date IS NOT NULL ORDER BY id LIMIT 1);
+  v_old := (SELECT on_sale_date FROM catalog WHERE id = v_cat);
   IF v_cat IS NULL THEN RAISE EXCEPTION 'DATE MOVES PROBE CANNOT RUN: no shop has both an admin and a dated title'; END IF;
   v_new := v_old + 7;
 
   -- 1. A changed date is recorded once, with the right old date, new date and shop.
   UPDATE catalog SET on_sale_date = v_new WHERE id = v_cat;
-  SELECT count(*) INTO v_n FROM catalog_date_moves
-   WHERE catalog_id = v_cat AND tenant_id = v_home AND old_date = v_old AND new_date = v_new AND moved_at = now();
+  v_n := (SELECT count(*) FROM catalog_date_moves
+   WHERE catalog_id = v_cat AND tenant_id = v_home AND old_date = v_old AND new_date = v_new AND moved_at = now());
   IF v_n <> 1 THEN RAISE EXCEPTION 'DATE MOVES FAIL 1: expected 1 row for the move, found %', v_n; END IF;
   v_ran := v_ran || ' 1';
 
@@ -69,21 +72,21 @@ BEGIN
   UPDATE catalog SET title = title || ' (probe)' WHERE id = v_cat;
   -- 3. Writing the same date again records nothing.
   UPDATE catalog SET on_sale_date = v_new WHERE id = v_cat;
-  SELECT count(*) INTO v_n FROM catalog_date_moves WHERE catalog_id = v_cat AND moved_at = now();
+  v_n := (SELECT count(*) FROM catalog_date_moves WHERE catalog_id = v_cat AND moved_at = now());
   IF v_n <> 1 THEN RAISE EXCEPTION 'DATE MOVES FAIL 2/3: an unchanged date was recorded (% rows)', v_n; END IF;
   v_ran := v_ran || ' 2 3';
 
   -- 4. A date being cleared, or filled in for the first time, is not a move.
   UPDATE catalog SET on_sale_date = NULL  WHERE id = v_cat;
   UPDATE catalog SET on_sale_date = v_new WHERE id = v_cat;
-  SELECT count(*) INTO v_n FROM catalog_date_moves WHERE catalog_id = v_cat AND moved_at = now();
+  v_n := (SELECT count(*) FROM catalog_date_moves WHERE catalog_id = v_cat AND moved_at = now());
   IF v_n <> 1 THEN RAISE EXCEPTION 'DATE MOVES FAIL 4: a blank date was recorded as a move (% rows)', v_n; END IF;
   v_ran := v_ran || ' 4';
 
   -- 5. The shop's own admin can read it.
   PERFORM set_config('request.jwt.claims', json_build_object('sub', v_admin, 'role', 'authenticated')::text, true);
   EXECUTE 'SET LOCAL ROLE authenticated';
-  SELECT count(*) INTO v_n FROM catalog_date_moves WHERE catalog_id = v_cat;
+  v_n := (SELECT count(*) FROM catalog_date_moves WHERE catalog_id = v_cat);
   EXECUTE 'RESET ROLE';
   IF v_n < 1 THEN RAISE EXCEPTION 'DATE MOVES FAIL 5: the shop''s own admin cannot read the move'; END IF;
   v_ran := v_ran || ' 5';
@@ -92,7 +95,7 @@ BEGIN
   IF v_other_admin IS NOT NULL THEN
     PERFORM set_config('request.jwt.claims', json_build_object('sub', v_other_admin, 'role', 'authenticated')::text, true);
     EXECUTE 'SET LOCAL ROLE authenticated';
-    SELECT count(*) INTO v_n FROM catalog_date_moves WHERE catalog_id = v_cat;
+    v_n := (SELECT count(*) FROM catalog_date_moves WHERE catalog_id = v_cat);
     EXECUTE 'RESET ROLE';
     IF v_n <> 0 THEN RAISE EXCEPTION 'DATE MOVES FAIL 6: another shop''s admin can read the move'; END IF;
     v_ran := v_ran || ' 6';
@@ -102,7 +105,7 @@ BEGIN
   IF v_customer IS NOT NULL THEN
     PERFORM set_config('request.jwt.claims', json_build_object('sub', v_customer, 'role', 'authenticated')::text, true);
     EXECUTE 'SET LOCAL ROLE authenticated';
-    SELECT count(*) INTO v_n FROM catalog_date_moves;
+    v_n := (SELECT count(*) FROM catalog_date_moves);
     EXECUTE 'RESET ROLE';
     IF v_n <> 0 THEN RAISE EXCEPTION 'DATE MOVES FAIL 7: a customer can read moves'; END IF;
     v_ran := v_ran || ' 7';
