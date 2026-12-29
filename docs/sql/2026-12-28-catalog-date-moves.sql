@@ -1,5 +1,8 @@
--- STATUS: staging=PENDING | prod=PENDING
+-- STATUS: staging=APPLIED 2026-12-28 | prod=PENDING
 -- (F105) This line is the applied-state record. Update it the moment you run this file. Keep it on ONE line.
+-- EVIDENCE (staging, 2026-12-28, pasted by Rick from the SQL Editor): pre-check false / 0 / date; probe before the change
+-- "DATE MOVES NOT APPLIED"; verdict true / 1 / authenticated:SELECT / trg_catalog_record_date_move:O; shops
+-- demoshop,raysandjudys,riverside-comics. The probe AFTER the change is not recorded yet.
 -- =====================================================================
 -- catalog_date_moves: remember a title's previous in-store date
 -- Plan: docs/plans/import-automation.md, section A (PR 2). Operator: Rick (Supabase SQL Editor).
