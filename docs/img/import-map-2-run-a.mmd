@@ -2,7 +2,7 @@ flowchart TD
   S0{{"Is Run E done and recorded,<br/>and are BOTH distributors' files<br/>for the new month out?"}}:::you
   WAIT["Wait.<br/>The import needs both files"]:::stop
   S1["1. Turn Maintenance Mode ON<br/>(Ordering mode, dashboard header)"]:::app
-  S2["2. Get the files, all into ONE folder<br/>Lunar All Products<br/>PRH Master Data for the live months<br/>AND the NEW month<br/>the new month's Lunar Product Data"]:::app
+  S2["2. Get the files, all into ONE folder<br/>Lunar All Products<br/>the NEW month's PRH full file<br/>each live month's PRH weekly file<br/>the new month's Lunar Product Data"]:::app
   S3["3. Run weekly.js<br/>it starts with the date step<br/>answer its questions"]:::script
   S4["4. The same command goes on to the import<br/>the NEW month's two files<br/>Enter on the month, n to the email"]:::script
   S5{{"5. Read the report<br/>Anything in the<br/>'lines that need you' table?"}}:::you
