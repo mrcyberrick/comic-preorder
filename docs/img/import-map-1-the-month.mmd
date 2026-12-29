@@ -1,0 +1,16 @@
+flowchart TB
+  E["RUN E<br/>Place the monthly distributor order<br/>(website only, 12 steps)"]:::app
+  A["RUN A<br/>Monthly catalog run (6 steps)<br/>date step, then import"]:::script
+  B["RUN B, every week<br/>Load the shipment in the app<br/>before Tuesday 15:00 UTC"]:::app
+  C["RUN C, every week<br/>Weekly catalog run (4 steps)<br/>Friday or Saturday, after Run B"]:::script
+  D["RUN D<br/>A product code changed<br/>(only when a report says so)"]:::you
+  E -->|"order placed<br/>and recorded"| A
+  A -->|"new month is live"| B
+  B --> C
+  C -->|"next week"| B
+  C -->|"Order Deadline passed:<br/>next month's order is due"| E
+  A -.->|"report shows a recode"| D
+  C -.->|"report shows a recode"| D
+  classDef app fill:#dbeafe,stroke:#1d4ed8,color:#0f172a
+  classDef script fill:#fef3c7,stroke:#b45309,color:#0f172a
+  classDef you fill:#fee2e2,stroke:#b91c1c,color:#0f172a

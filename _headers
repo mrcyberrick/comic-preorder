@@ -31,6 +31,8 @@
   Cache-Control: no-cache
 /config.js
   Cache-Control: no-cache
+/bagging-moves.js
+  Cache-Control: no-cache
 /vendor/supabase.min.js
   Cache-Control: no-cache
 /vendor/qrcode-generator.js

@@ -1,0 +1,23 @@
+flowchart TD
+  R["A report shows a reserved Lunar code<br/>missing from Lunar's export"]:::see
+  D0{{"D0. Look it up on Lunar's site.<br/>Is the SAME comic listed<br/>under a different code?"}}:::you
+  NOT["Not a recode.<br/>A title that is simply no longer offered<br/>ships under the same code.<br/>Run D does not apply"]:::ok
+  MV{{"D-MOVE. Search the old listing in<br/>Ordering, By Distributor.<br/>Does 'Move reservations...' find the new listing?"}}:::you
+  M1["Move reservations...<br/>pick the new listing and read it first<br/>tick 'carry the order record' ONLY if Lunar's<br/>order carried over, then Move"]:::app
+  M2["Check: the customer is listed on the new code<br/>(to undo, move it back)"]:::ok
+  D1{{"D1. Is the new code on the Catalog page<br/>(current month) with a future FOC date?"}}:::you
+  P1["D2, Pattern 1: a second opportunity<br/>Rejected by supplier on the old code,<br/>remove the old card (impersonate),<br/>reserve the new code, Mark Ordered"]:::app
+  P2["D3, Pattern 2: write both codes down,<br/>Didn't arrive on the old code,<br/>hold the copy with Lunar,<br/>tell the platform operator both codes"]:::app
+  OP["Once the new code is imported,<br/>come back to D-MOVE.<br/>D4 (operator SQL) only if the dialog cannot be used"]:::script
+  R --> D0
+  D0 -->|"no"| NOT
+  D0 -->|"yes"| MV
+  MV -->|"yes"| M1 --> M2
+  MV -->|"no"| D1
+  D1 -->|"yes"| P1
+  D1 -->|"no"| P2 --> OP
+  classDef see fill:#f1f5f9,stroke:#475569,color:#0f172a
+  classDef app fill:#dbeafe,stroke:#1d4ed8,color:#0f172a
+  classDef script fill:#fef3c7,stroke:#b45309,color:#0f172a
+  classDef you fill:#fee2e2,stroke:#b91c1c,color:#0f172a
+  classDef ok fill:#dcfce7,stroke:#15803d,color:#0f172a

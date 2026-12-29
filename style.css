@@ -696,6 +696,11 @@ button { cursor: pointer; font-family: var(--font-body); }
    untouched. */
 .bagging-customer-card .customer-group-body { padding: 12px 18px 16px; }
 
+/* Bagging list: moved titles and the run dates (docs/plans/import-automation.md) */
+.bagging-run-dates { font-size: 0.8rem; color: var(--text-muted); margin: 4px 0; }
+.bagging-run-dates.is-stale { color: var(--warning, #eab308); font-weight: 600; }
+.bagging-moved-note { display: block; font-size: 0.78rem; color: var(--text-muted); }
+
 @media print {
   body.printing-this-week .nav,
   body.printing-this-week .page-header,
@@ -791,6 +796,12 @@ button { cursor: pointer; font-family: var(--font-body); }
     font-size: 11pt;
     color: black !important;
   }
+  /* Dark amber: the on-screen yellow is unreadable on white paper. */
+  body.printing-this-week .bagging-run-dates { color: #444 !important; margin: 0; }
+  body.printing-this-week .bagging-run-dates.is-stale { color: #9a5b00 !important; }
+  body.printing-this-week .bagging-moved-note,
+  body.printing-this-week .bagging-moved-out,
+  body.printing-this-week .bagging-moved-out div { color: #333 !important; }
   body.printing-this-week .bagging-check {
     width: 14px;
     height: 14px;
