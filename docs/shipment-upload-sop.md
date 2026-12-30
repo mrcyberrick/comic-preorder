@@ -47,8 +47,8 @@
 5. **Read the result.** It says what was loaded, then what Step 9 did for the shop's reservations:
    - **N reservations closed**: titles now past their on-sale date.
    - **N reservations past their on-sale date have no shipment record**: nothing loaded so far shows
-     they arrived. Check them on **Order Follow-Up** (Customers mode). This is the same list the
-     script prints as "about to be marked fulfilled".
+     they arrived. Check them on **Order Follow-Up** (Customers mode). This is the same count the
+     script prints as "with no shipment record".
    - A red note saying the check or the closing **could not finish** is safe: the week is loaded and
      nothing is lost. Reservations are closed at the next load (upload or script).
    Press **Done**. The This Week page behind the window reloads and shows the week.
@@ -200,10 +200,9 @@ row is added.
   applies those. *(This bullet said the re-upsert overwrote `on_sale_date` in place and that you should
   run Run C again afterwards. That was true until 2026-12-11 and is no longer.)*
 - **It may add subscriber reservations** for newly listed titles (`To insert: N`).
-- **It prints the "about to be marked fulfilled" list and runs the fulfil step.** That list overstates
-  what is fulfilled (see *Reading the report* in [import-sop.md](import-sop.md)): anything with no arrival record is held back until 14 days
-  after its on-sale date. On the 2026-11-14 dry run it named 28 titles, all 3 to 10 days past
-  on-sale, so none of them would have been fulfilled.
+- **It lists titles with no shipment record and runs the fulfil step.** One list closes on this run; the
+  other stays open until more than 14 days past on sale, and shows the date each title closes (see
+  *Reading the report* in [import-sop.md](import-sop.md)).
 
 *First used 2026-11-14: one PRH delivery (one title, 2 units, on sale 2026-11-17) loaded after that
 day's Lunar import. The step 1 query returned two Lunar rows and nothing for that title, and the dry

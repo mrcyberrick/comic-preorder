@@ -8,7 +8,7 @@ import { strict as assert } from 'node:assert';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { movedOutNote, movedInNote, runDatesLine, mondayOf } = require('../bagging-moves.js');
+const { movedOutNote, movedInNote, runDatesLine, cardDatesLine, noteParts, mondayOf } = require('../bagging-moves.js');
 
 // Weeks (Mon to Sun): A = Jan 4-10 2027, B = Jan 11-17, C = Jan 18-24.
 const A = { weekStart: '2027-01-04', weekEnd: '2027-01-10' };
@@ -96,4 +96,22 @@ test('run dates: day 7 is fine, day 8 is stale, whatever the hour', () => {
   assert.equal(late.text, 'Dates checked Fri Jan 1 (over 7 days ago)');
   // across the March clock change, 7 days is still 7 days
   assert.equal(runDatesLine({ dateCheck: at(3, 10, 2027, 1), now: new Date(2027, 2, 17, 0, 30) }).stale, false);
+});
+
+test('printed card: customer wording, the check date only', () => {
+  assert.equal(cardDatesLine(new Date(2026, 11, 30, 13).toISOString()), 'In-store dates as of Dec 30');
+  // late in the evening is still that day here (F28), though it is the next day in UTC
+  assert.equal(cardDatesLine(new Date(2026, 11, 30, 23, 30).toISOString()), 'In-store dates as of Dec 30');
+  // months old: same line, no staff warning
+  assert.equal(cardDatesLine(at(1, 2, 2020)), 'In-store dates as of Jan 2');
+});
+
+test('printed card: no recorded check prints nothing', () => {
+  for (const bad of [null, undefined, '', 'garbage']) assert.equal(cardDatesLine(bad), null);
+});
+
+test('moved notes split into the card part and the staff part, losing nothing', () => {
+  assert.deepEqual(noteParts('now Wed Jul 12, 2028 (found Sat Dec 26, 2026)'), { text: 'now Wed Jul 12, 2028', found: ' (found Sat Dec 26, 2026)' });
+  assert.deepEqual(noteParts('Moved from week of Jan 4 (found Sat Jan 2)'), { text: 'Moved from week of Jan 4', found: ' (found Sat Jan 2)' });
+  assert.deepEqual(noteParts('now Wed Jan 20'), { text: 'now Wed Jan 20', found: '' });
 });
