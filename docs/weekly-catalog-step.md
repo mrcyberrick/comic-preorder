@@ -443,7 +443,7 @@ weekly files of 2026-12-25 for 2026-10 to 2027-01.
 stale file was in the folder, so F188's refusal was not exercised here either; no production database read was made by the agent; the
 bagging list's new date line and moved titles had not been reported back when this was written.
 
-**Seen, not fixed, not filed:** two console messages mislead. "About to be marked fulfilled" lists titles the 14-day wait still holds, and
+**Seen, not filed; FIXED the same day (scripts PR #4, `main` `fdd3bc6`, with a third outdated line about the withdrawal report):** two console messages mislead. "About to be marked fulfilled" lists titles the 14-day wait still holds, and
 "Re-importing any of these catalog months RESTORES whatever that distributor file says" stopped being true with S2.
 
 **Finding-ID disposition, in words: closes F187 and F188; no new finding ID consumed. F189 remains the next free finding ID.**
