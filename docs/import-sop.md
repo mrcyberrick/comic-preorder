@@ -270,7 +270,7 @@ Open **Order Follow-Up** (Customers mode, above the tabs). **Never Arrived** is 
 On the live site since 2026-12-28. Open **Bagging**:
 
 - **`Dates checked … · Import …`**, on the page, for staff. From the eighth day after the last date step it turns amber and adds "over 7 days ago": run the date step before you trust the list.
-- **`In-store dates as of Dec 30`**, on each printed card, for the customer: the day the dates were last checked. No import date and no warning, so **look at the page before you print**. If no check date is saved, the card prints nothing. **"Could not check for moved titles"** also shows on the page only: if you see it, reload before you print. *(On staging since 2026-12-30; until it is promoted, the live site's cards still print the staff line.)*
+- **`In-store dates as of Dec 30`**, on each printed card, for the customer: the day the dates were last checked. No import date and no warning, so **look at the page before you print**. If no check date is saved, the card prints nothing. **"Could not check for moved titles"** also shows on the page only: if you see it, reload before you print. *(Live since 2026-12-30.)*
 - **Moved from this week**, on a customer's card: titles that were due that week and now have another date, with the new date. They are not in the item count or total. The page also says when the change was found; the printed card leaves that out.
 - **Moved from week of …**, under a title in its new week.
 
@@ -759,4 +759,4 @@ For anyone holding older notes. Old names map as follows; the full old-to-new ta
   - The "about to be marked fulfilled" list is now two lists: titles closing on this run, and titles still inside the 14-day wait with the date they close.
   - After you apply dates, the date step now says they stay. The old warning, that re-importing a month restores old dates, stopped being true on 2026-12-11.
   - The import no longer says the withdrawal report is still to come.
-- **Printed bagging cards now say `In-store dates as of …`** in place of the staff line, and leave out two other staff notes (*What the bagging list shows from these runs*). On staging, not live yet.
+- **Printed bagging cards now say `In-store dates as of …`** in place of the staff line, and leave out two other staff notes (*What the bagging list shows from these runs*). Live the same day (web PR #212).
