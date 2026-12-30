@@ -1,6 +1,6 @@
 # One weekly catalog step: one set of files, one writer of dates (F188, F187, D4's follow-up)
 
-**STATUS:** IN PROGRESS · plan written 2026-12-11 (Rick: "I agree with the approach. Make the plan ready for a new CLI agent session") · **S1 DONE 2026-12-11 (scripts `main` `e054d3a`, pushed; V1 and V2 green; V7 for S1 is Rick's next real Run C)** · **D3-D7 ANSWERED 2026-12-11 (Rick: "defaults", § 4)** · **S2 DONE 2026-12-11 (scripts `main` `28862de`, pushed; V3, V4, V5 green; D7 counted; V7 is Rick's next real Run B and Run C, so F187 and F188 stay OPEN until then); S3 (`weekly.js`) BUILT AND MERGED 2026-12-27 (scripts `main` `0572d5b`, pushed; the SOP edited for it; V7, the first real run, is open)** · scripts repo only (`catalogs\scripts`), plus `docs/import-sop.md` (S1 and S2 edited it; S3 rewrites Run B and Run C as one) · no SQL, no web code, no Edge Function · findings=F188 (S1 fixed the file choice, S2 the two writers; OPEN until V7), F187 (fixed by S2; OPEN until V7)
+**STATUS:** COMPLETE 2026-12-30 (V7, the first production run, was clean; § 8 "V7"; F187 and F188 RESOLVED. The rest of this line is as written before it) · plan written 2026-12-11 (Rick: "I agree with the approach. Make the plan ready for a new CLI agent session") · **S1 DONE 2026-12-11 (scripts `main` `e054d3a`, pushed; V1 and V2 green; V7 for S1 is Rick's next real Run C)** · **D3-D7 ANSWERED 2026-12-11 (Rick: "defaults", § 4)** · **S2 DONE 2026-12-11 (scripts `main` `28862de`, pushed; V3, V4, V5 green; D7 counted; V7 is Rick's next real Run B and Run C, so F187 and F188 stay OPEN until then); S3 (`weekly.js`) BUILT AND MERGED 2026-12-27 (scripts `main` `0572d5b`, pushed; the SOP edited for it; V7, the first real run, is open)** · scripts repo only (`catalogs\scripts`), plus `docs/import-sop.md` (S1 and S2 edited it; S3 rewrites Run B and Run C as one) · no SQL, no web code, no Edge Function · findings=F188 (S1 fixed the file choice, S2 the two writers; OPEN until V7), F187 (fixed by S2; OPEN until V7)
 
 **Audience:** a CLI agent session working in the private scripts repo, with Rick in the loop for every production run.
 
@@ -242,12 +242,12 @@ Teardown after every staging check: what a check changed is restored and read ba
 - [x] D7's read-only production count recorded. *(3 rows, all `1226AC0580`-`0582`, none reserved; § 8.)*
 - [x] Merged and pushed; SOP updated. *(Scripts `main` `28862de`, `origin/main` confirmed; `docs/import-sop.md` Run A Step 3 and
       Step 6, Run B Step 3, Run C.)*
-- [ ] F187 and F188 marked fixed: **stays OPEN until V7**, Rick's next real Run B and Run C on production (RESOLVED only after).
+- [x] F187 and F188 marked fixed: RESOLVED 2026-12-30 after V7 (§ 8 "V7").
 
 **S3**
 - [x] `weekly.js` built with tests (599/599 unit suite) and **V6 green in its no-write form on staging** (2026-12-27: the output of `weekly.js` and of the two commands typed by hand matched line for line, 0 differing); SOP updated for it (`docs/import-sop.md`, *One command: `weekly.js`*, written for `main` as it stands, with the merge-time edits listed).
 - [x] Merged into the scripts repo's `main` and pushed *(2026-12-27: fast-forward to `0572d5b`, `origin/main` confirmed, 599/599 on `main`)*; the SOP's merge-time edits made *(2026-12-27)*.
-- [ ] V7 recorded (Rick's first real run, `node .\weekly.js --plan` first); STATUS COMPLETE.
+- [x] V7 recorded *(2026-12-30, § 8 "V7")*; STATUS COMPLETE.
 
 ---
 
@@ -417,3 +417,33 @@ unreserved; a reserved one would have been closed by Step 9, which is why the ne
 
 **Finding-ID disposition, in words: no finding ID consumed (this is S2 of F188's fix and F187's fix). F187 and F188 stay OPEN until
 V7's first production runs; then both are RESOLVED. F189 remains the next free finding ID.**
+
+### V7: the first production run (2026-12-30, about 1:18 PM Eastern, run by Rick; read from the console output they pasted)
+
+Command: `node weekly.js`, after `--plan` and `--no-write` the same day. Scripts `main` `93171dd`. A same-month refresh of 2027-01, so the paper
+catalog could be printed with current dates. Files: Lunar's All Products and January Product Data, PRH's full January file, and PRH's
+weekly files of 2026-12-25 for 2026-10 to 2027-01.
+
+| Step | Result |
+|---|---|
+| File list | `--plan` first stopped on four missing PRH weekly files and named them; complete on the next try |
+| Stale files (S1) | none |
+| Reserved dates | 11 of 11 applied and re-read: ten in-store dates in older months, all later, and one FOC-only change |
+| Unreserved dates | 90 of 90 applied and re-read (89 Lunar, 1 PRH); 7 of them reopened titles whose FOC had passed in our catalog only |
+| Withdrawal question | 1 asked (Lunar `1126DC8003`, an unlock bundle, ordered, FOC passed); answered `n` |
+| PRH statuses (report only) | 1 postponed, its date matching the correction; none cancelled |
+| Import (S2) | 0 new rows, 2,165 existing; **no in-store date changed by the import**; the dry run's three `PINNED` titles were gone, because the date step had already moved them |
+| Subscriptions | 40 matched, 40 already reserved, 0 inserted |
+| Reservations closed | 0. The report listed 8 with no shipment record, all still inside the 14-day wait |
+| Email | `n` |
+
+**V7 reads as expected for S1, S2 and S3, so F187 and F188 are RESOLVED** by the rule set on 2026-12-11.
+
+**Not verified:** no new Lunar listing with a 1901 date appeared, so F187's "NOT loaded" line has still only run in tests and on staging; no
+stale file was in the folder, so F188's refusal was not exercised here either; no production database read was made by the agent; the
+bagging list's new date line and moved titles had not been reported back when this was written.
+
+**Seen, not fixed, not filed:** two console messages mislead. "About to be marked fulfilled" lists titles the 14-day wait still holds, and
+"Re-importing any of these catalog months RESTORES whatever that distributor file says" stopped being true with S2.
+
+**Finding-ID disposition, in words: closes F187 and F188; no new finding ID consumed. F189 remains the next free finding ID.**

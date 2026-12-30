@@ -1,6 +1,6 @@
 # Import automation: one command, linked to the bagging list
 
-**STATUS:** IN PROGRESS · PR 1 MERGED 2026-12-28 (scripts PR #1, `main` `0830ea3`; not yet run on production) · PR 2 APPLIED on staging and production 2026-12-28 (`docs/sql/2026-12-28-catalog-date-moves.sql`, all 8 checks passed on both; date history starts here) · PR 3 MERGED 2026-12-28 (web PR #210, on production since 2026-12-28 through PR #211; scripts PR #2, `main` `f3c7e1e`; not yet run on production) · PR 4 MERGED 2026-12-28 (scripts PR #3, `main` `93171dd`; not yet run on production; its first real Friday report decides PR 5) · PRs 5 to 8 not started · findings=none filed · sections A to F are the design, built on Rick's answers; the six answers in § 7 are his decisions (2026-12-28)
+**STATUS:** IN PROGRESS · PR 1 MERGED 2026-12-28 (scripts PR #1, `main` `0830ea3`; first real production run 2026-12-30) · PR 2 APPLIED on staging and production 2026-12-28 (`docs/sql/2026-12-28-catalog-date-moves.sql`, all 8 checks passed on both; date history starts here) · PR 3 MERGED 2026-12-28 (web PR #210, on production since 2026-12-28 through PR #211; scripts PR #2, `main` `f3c7e1e`; first real production run 2026-12-30) · PR 4 MERGED 2026-12-28 (scripts PR #3, `main` `93171dd`; first real production run 2026-12-30, record in `docs/weekly-catalog-step.md` § 8 "V7". Its status report was right but held one postponed title and **no cancelled one**, so PR 5 still waits for the PRH files of Fri 2027-01-01) · PRs 5 to 8 not started · findings=none filed · sections A to F are the design, built on Rick's answers; the six answers in § 7 are his decisions (2026-12-28)
 
 **Audience:** Rick, and the CLI session that builds each PR.
 
@@ -30,7 +30,7 @@ Checked 2026-12-28. No open PRs in either repo. No uncommitted changes to tracke
 
 | Work | Effect on this plan |
 |---|---|
-| Scripts `main` `0572d5b` (`weekly.js`, P1 to P7) | **First.** It has never run on production. Do that run (V7) before PR 6 changes the command |
+| Scripts `main` `0572d5b` (`weekly.js`, P1 to P7) | **First.** **Done: V7 ran clean on 2026-12-30**, so PR 6 no longer waits on it |
 | Scripts `origin/feat/demo-refresh`, unmerged | **Small overlap.** It stops when production has a table it does not know, so the new table in A needs one line there. Whichever lands second adds it |
 | Web `staging`, ahead of `main` | Docs only (plus the usual `config.js` and `supabase/migrations/` differences). No conflict |
 | Web `agent/p16` (touches `admin.html`, `app.js`) | Already on `staging` as PR #202. No conflict |

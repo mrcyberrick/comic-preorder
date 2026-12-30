@@ -3,7 +3,7 @@
 **STATUS:** REFERENCE · created 2026-09-06 · **rewritten 2026-12-26; process maps and the one-command form (`weekly.js`) added 2026-12-27, and the script changes merged into the scripts repo's `main` the same day.** Simplified to two commands and two runs. **Shipments moved out** to `docs/shipment-upload-sop.md`: the week's shipment is loaded in the app, not by a script. New: the monthly run puts the new month's PRH file in `..\recheck\` before the date step (the 2026-12-26 run did not, and three of its four withdrawal marks were false). Removed: the old revision sweep, the retired F164 section, and the "this read ... until <date>" history (all in git: `git log -p -- docs/import-sop.md`; the last full old version is `9a3ca76`). Gap register and an old-to-new map: `docs/import-simplification-2026-12.md`.
 **Audience:** whoever runs the catalog import. Assumes portal logins and a working `.env` (see F131).
 **Scope:** the short, followable version, **catalog data only**: the monthly load (Run A) and the weekly check (Run C). The *why* behind each step lives in `docs/monthly-catalog-refresh.md` (canonical for **reasoning**); this file is canonical for **sequence**.
-**Last checked against the scripts:** scripts repo `main` at `93171dd` (2026-12-28), which holds the seven changes P1 to P7 including the one-command `weekly.js`, plus the PRH live-month rule (scripts PR #1) the saved run dates (PR #2) and the file list with PRH's weekly files (PR #3), and against the console of the 2026-12-26 production monthly run, which was made **before** them. **None of these has run against production yet; the first real run is V7** (see *One command: `weekly.js`*). If `git log` in the scripts folder shows newer commits to `import.js`, `import-staging.js` or `check-dates.js`, re-check the prompts and the report table before trusting this file.
+**Last checked against the scripts:** scripts repo `main` at `93171dd` (2026-12-28), which holds the seven changes P1 to P7 including the one-command `weekly.js`, plus the PRH live-month rule (scripts PR #1) the saved run dates (PR #2) and the file list with PRH's weekly files (PR #3), and against the console of the 2026-12-26 production monthly run, which was made **before** them. **All of them ran on production for the first time on 2026-12-30 (V7), and the run was clean** (see *One command: `weekly.js`*). If `git log` in the scripts folder shows newer commits to `import.js`, `import-staging.js` or `check-dates.js`, re-check the prompts and the report table before trusting this file.
 
 ---
 
@@ -103,9 +103,9 @@ cd C:\Users\richa\OneDrive\Documents\(Work)\BookStop\catalogs\scripts
 
 ---
 
-## One command: `weekly.js` (built and merged 2026-12-27; not yet run on production)
+## One command: `weekly.js` (built and merged 2026-12-27; first production run 2026-12-30)
 
-**Status.** Merged into the scripts repo's `main` (`0572d5b`, 2026-12-27) together with six smaller changes (the table below). Checked by the unit suite (599 passing; fourteen deliberate breakages each turned a named test red) and by a full dry run against **staging** (`--staging --no-write`, 2026-12-27) on copies of the real 2027-01 files, whose output matched the two commands typed by hand line for line. **It has never run against production.** **First production run (V7):** run `node .\weekly.js --plan` first, read the files and the two commands it shows, then run it for real, and record what you saw in `docs/weekly-catalog-step.md`.
+**Status.** Merged into the scripts repo's `main` (`0572d5b`, 2026-12-27) together with six smaller changes (the table below). Checked by the unit suite (599 passing; fourteen deliberate breakages each turned a named test red) and by a full dry run against **staging** (`--staging --no-write`, 2026-12-27) on copies of the real 2027-01 files, whose output matched the two commands typed by hand line for line. **First production run (V7): 2026-12-30, clean** (a midweek refresh of 2027-01; record in `docs/weekly-catalog-step.md`). Each time, run `node .\weekly.js --plan` first and read the files and the two commands it shows.
 
 **What it is.** One command in place of Run A's steps 3 and 4 and Run C's steps 2 and 3, and one folder in place of two. It does not replace the two scripts. It picks the files, then runs `check-dates.js` and `import.js` in that order with their own prompts and checks, so what gets written is exactly what the two commands would write.
 
@@ -739,7 +739,7 @@ For anyone holding older notes. Old names map as follows; the full old-to-new ta
 ## What changed on 2026-12-27
 
 - **New: six process maps** (*The process maps*), one beside each procedure they summarise. Sources in `docs/img/`.
-- **New: *One command: `weekly.js`*.** Seven script changes (P1 to P7) were built and **merged into the scripts repo's `main`** the same day (`0572d5b`). This file now describes them: the file layout (*Where the files go*), the flags, the shipment question (gone), the `PINNED`, close-out and new P2 rows in *Reading the report*, Run A steps 2 to 6, Run B's note, Run C steps 1 to 3, maps 2, 3 and 5, and the troubleshooting rows. **Not yet run on production** (V7). The two-command form still works and is what `weekly.js` runs.
+- **New: *One command: `weekly.js`*.** Seven script changes (P1 to P7) were built and **merged into the scripts repo's `main`** the same day (`0572d5b`). This file now describes them: the file layout (*Where the files go*), the flags, the shipment question (gone), the `PINNED`, close-out and new P2 rows in *Reading the report*, Run A steps 2 to 6, Run B's note, Run C steps 1 to 3, maps 2, 3 and 5, and the troubleshooting rows. **First run on production 2026-12-30** (V7). The two-command form still works and is what `weekly.js` runs.
 
 ## What changed on 2026-12-28
 

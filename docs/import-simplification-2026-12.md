@@ -1,6 +1,6 @@
 # Import process: simplification and gap register (2026-12-26)
 
-**STATUS:** SOP HALF DONE 2026-12-26 (docs only; `docs/import-sop.md` rewritten, `docs/shipment-upload-sop.md` created; committed to `staging` 2026-12-26) · **CODE HALF BUILT 2026-12-27 AND MERGED THE SAME DAY** (§ 4 and § 7; scripts repo `main` `0572d5b`, pushed; the same work as `docs/weekly-catalog-step.md` S3; staging-verified, **never run on production: V7 is Rick's first real run**) · the SOP's merge-time edits made 2026-12-27 · process maps added to the SOP 2026-12-27 · findings=none filed (F189 is still the next free ID)
+**STATUS:** SOP HALF DONE 2026-12-26 (docs only; `docs/import-sop.md` rewritten, `docs/shipment-upload-sop.md` created; committed to `staging` 2026-12-26) · **CODE HALF BUILT 2026-12-27 AND MERGED THE SAME DAY** (§ 4 and § 7; scripts repo `main` `0572d5b`, pushed; the same work as `docs/weekly-catalog-step.md` S3; staging-verified, **V7, the first real production run, was 2026-12-30 and clean**) · the SOP's merge-time edits made 2026-12-27 · process maps added to the SOP 2026-12-27 · findings=none filed (F189 is still the next free ID)
 
 **Audience:** Rick, and the CLI session that builds § 4 if he says go.
 
