@@ -85,7 +85,18 @@
     return { text: bits.join(' · '), stale };
   }
 
-  const BaggingMoves = { movedOutNote, movedInNote, runDatesLine, mondayOf, DATE_CHECK_STALE_DAYS };
+  /**
+   * The printed card's line, for the customer: "In-store dates as of Dec 30", the day the
+   * dates were last checked. Null when no check is recorded. No import date and no
+   * "over 7 days" warning: those are for staff, on the page (runDatesLine).
+   */
+  function cardDatesLine(dateCheck) {
+    const d = dateCheck ? new Date(dateCheck) : null;
+    if (!d || Number.isNaN(d.getTime())) return null;
+    return `In-store dates as of ${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+  }
+
+  const BaggingMoves = { movedOutNote, movedInNote, runDatesLine, cardDatesLine, mondayOf, DATE_CHECK_STALE_DAYS };
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = BaggingMoves;

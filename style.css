@@ -797,7 +797,8 @@ button { cursor: pointer; font-family: var(--font-body); }
     color: black !important;
   }
   /* Dark amber: the on-screen yellow is unreadable on white paper. */
-  body.printing-this-week .bagging-run-dates { color: #444 !important; margin: 0; }
+  body.printing-this-week .bagging-card-dates,
+  body.printing-this-week .bagging-run-dates { color: #444 !important; margin: 0; font-size: 0.8rem; }
   body.printing-this-week .bagging-run-dates.is-stale { color: #9a5b00 !important; }
   body.printing-this-week .bagging-moved-note,
   body.printing-this-week .bagging-moved-out,

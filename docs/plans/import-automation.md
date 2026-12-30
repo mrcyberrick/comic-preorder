@@ -89,7 +89,7 @@ CREATE INDEX ON public.catalog_date_moves (catalog_id, moved_at DESC);
 
 - **Scripts:** upsert two `app_settings` rows, `last_date_check` and `last_catalog_import`. No schema change; existing RLS covers them. Any signed-in customer of the shop could read these two dates, which is harmless.
 - Saved only when that step finishes. A dry run, a "no" or a failure saves nothing.
-- **Screen:** `Dates checked Fri Jan 2 · Import Fri Jan 2` in the page header **and** each card's print header. More than 7 days after the last check it turns amber and adds "over 7 days ago", so it also reads on a black-and-white printout. Before the first recorded run, show nothing.
+- **Screen:** `Dates checked Fri Jan 2 · Import Fri Jan 2` in the page header **and** each card's print header. More than 7 days after the last check it turns amber and adds "over 7 days ago", so it also reads on a black-and-white printout. Before the first recorded run, show nothing. **Changed 2026-12-30 (Rick):** the printed card now carries customer wording instead, `In-store dates as of Dec 30` (the check date only: no import date, no amber warning, nothing when no check is saved). The page line is unchanged.
 
 ### C. Live PRH months and the expected files
 
