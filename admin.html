@@ -5401,6 +5401,12 @@ There is no undo in the app.`);
         currentDate: p.catalog.on_sale_date, moves: movesOf(p), reservedAt: p.created_at, weekStart, weekEnd,
       }),
     })).filter(p => p.movedNote);
+    // The "(found …)" ending stays on the page and off the printed card (style.css).
+    const movedNoteHtml = note => {
+      const { text, found } = BaggingMoves.noteParts(note);
+      return `${escapeHtml(text)}<span class="bagging-found">${escapeHtml(found)}</span>`;
+    };
+    // For staff, so on the page only, never on a card.
     const movesMissing = moves ? '' : '<div class="bagging-run-dates is-stale">Could not check for moved titles. Reload to try again.</div>';
 
     if (!arriving.length && !movedOut.length) {
@@ -5553,7 +5559,7 @@ There is no undo in the app.`);
           return `
             <li class="bagging-row" style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:0.92rem">
               <input type="checkbox" class="bagging-check" ${p.fulfilled ? 'checked' : ''} aria-label="Picked up ${escapeHtml(c.title || '')}">
-              <span style="flex:1">${escapeHtml(c.title || '—')}${qtyTxt}${p.movedNote ? `<span class="bagging-moved-note">${escapeHtml(p.movedNote)}</span>` : ''}</span>
+              <span style="flex:1">${escapeHtml(c.title || '—')}${qtyTxt}${p.movedNote ? `<span class="bagging-moved-note">${movedNoteHtml(p.movedNote)}</span>` : ''}</span>
               ${codeTxt}
               <span style="font-weight:600;color:var(--text-secondary);white-space:nowrap">$${unit.toFixed(2)}</span>
             </li>`;
@@ -5584,7 +5590,7 @@ There is no undo in the app.`);
               Moved from this week (${movedItems.length})
             </div>
             <ul style="list-style:none;padding:0;margin:0">
-              ${movedItems.map(p => `<li>${escapeHtml(p.catalog.title || '—')}: ${escapeHtml(p.movedNote)}</li>`).join('')}
+              ${movedItems.map(p => `<li>${escapeHtml(p.catalog.title || '—')}: ${movedNoteHtml(p.movedNote)}</li>`).join('')}
             </ul>
           </div>` : '';
 
@@ -5604,7 +5610,7 @@ There is no undo in the app.`);
             <div class="bagging-print-header">
               <div>
                 <div style="font-weight:700">Bagging List &middot; ${weekDisplay}</div>
-                ${runDates.card}${movesMissing}
+                ${runDates.card}
               </div>
               <div style="display:flex;align-items:center;gap:8px">
                 <div style="text-align:right">

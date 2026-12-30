@@ -96,7 +96,16 @@
     return `In-store dates as of ${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
   }
 
-  const BaggingMoves = { movedOutNote, movedInNote, runDatesLine, cardDatesLine, mondayOf, DATE_CHECK_STALE_DAYS };
+  /**
+   * A moved-title note in two parts: what the customer's card prints, and the
+   * " (found …)" ending, which is for staff on the page only.
+   */
+  function noteParts(note) {
+    const i = note.lastIndexOf(' (found ');
+    return i < 0 ? { text: note, found: '' } : { text: note.slice(0, i), found: note.slice(i) };
+  }
+
+  const BaggingMoves = { movedOutNote, movedInNote, noteParts, runDatesLine, cardDatesLine, mondayOf, DATE_CHECK_STALE_DAYS };
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = BaggingMoves;
