@@ -3,7 +3,7 @@
 **STATUS:** REFERENCE · created 2026-09-06 · **rewritten 2026-12-26; process maps and the one-command form (`weekly.js`) added 2026-12-27, and the script changes merged into the scripts repo's `main` the same day.** Simplified to two commands and two runs. **Shipments moved out** to `docs/shipment-upload-sop.md`: the week's shipment is loaded in the app, not by a script. New: the monthly run puts the new month's PRH file in `..\recheck\` before the date step (the 2026-12-26 run did not, and three of its four withdrawal marks were false). Removed: the old revision sweep, the retired F164 section, and the "this read ... until <date>" history (all in git: `git log -p -- docs/import-sop.md`; the last full old version is `9a3ca76`). Gap register and an old-to-new map: `docs/import-simplification-2026-12.md`.
 **Audience:** whoever runs the catalog import. Assumes portal logins and a working `.env` (see F131).
 **Scope:** the short, followable version, **catalog data only**: the monthly load (Run A) and the weekly check (Run C). The *why* behind each step lives in `docs/monthly-catalog-refresh.md` (canonical for **reasoning**); this file is canonical for **sequence**.
-**Last checked against the scripts:** scripts repo `main` at `93171dd` (2026-12-28), which holds the seven changes P1 to P7 including the one-command `weekly.js`, plus the PRH live-month rule (scripts PR #1) the saved run dates (PR #2) and the file list with PRH's weekly files (PR #3), and against the console of the 2026-12-26 production monthly run, which was made **before** them. **None of these has run against production yet; the first real run is V7** (see *One command: `weekly.js`*). If `git log` in the scripts folder shows newer commits to `import.js`, `import-staging.js` or `check-dates.js`, re-check the prompts and the report table before trusting this file.
+**Last checked against the scripts:** scripts repo `main` at `fdd3bc6` (2026-12-30), which holds the seven changes P1 to P7 including the one-command `weekly.js`, plus the PRH live-month rule (scripts PR #1) the saved run dates (PR #2) the file list with PRH's weekly files (PR #3) and three reworded report messages (PR #4), and against the console of the 2026-12-26 production monthly run, which was made **before** them. **PRs #1 to #3 ran on production for the first time on 2026-12-30 (V7), and the run was clean** (see *One command: `weekly.js`*). If `git log` in the scripts folder shows newer commits to `import.js`, `import-staging.js` or `check-dates.js`, re-check the prompts and the report table before trusting this file.
 
 ---
 
@@ -103,9 +103,9 @@ cd C:\Users\richa\OneDrive\Documents\(Work)\BookStop\catalogs\scripts
 
 ---
 
-## One command: `weekly.js` (built and merged 2026-12-27; not yet run on production)
+## One command: `weekly.js` (built and merged 2026-12-27; first production run 2026-12-30)
 
-**Status.** Merged into the scripts repo's `main` (`0572d5b`, 2026-12-27) together with six smaller changes (the table below). Checked by the unit suite (599 passing; fourteen deliberate breakages each turned a named test red) and by a full dry run against **staging** (`--staging --no-write`, 2026-12-27) on copies of the real 2027-01 files, whose output matched the two commands typed by hand line for line. **It has never run against production.** **First production run (V7):** run `node .\weekly.js --plan` first, read the files and the two commands it shows, then run it for real, and record what you saw in `docs/weekly-catalog-step.md`.
+**Status.** Merged into the scripts repo's `main` (`0572d5b`, 2026-12-27) together with six smaller changes (the table below). Checked by the unit suite (599 passing; fourteen deliberate breakages each turned a named test red) and by a full dry run against **staging** (`--staging --no-write`, 2026-12-27) on copies of the real 2027-01 files, whose output matched the two commands typed by hand line for line. **First production run (V7): 2026-12-30, clean** (a midweek refresh of 2027-01; record in `docs/weekly-catalog-step.md`). Each time, run `node .\weekly.js --plan` first and read the files and the two commands it shows.
 
 **What it is.** One command in place of Run A's steps 3 and 4 and Run C's steps 2 and 3, and one folder in place of two. It does not replace the two scripts. It picks the files, then runs `check-dates.js` and `import.js` in that order with their own prompts and checks, so what gets written is exactly what the two commands would write.
 
@@ -220,7 +220,7 @@ The map covers the lines that need you; the tables below also cover the lines th
 | `A CATALOG FILE PRODUCED NO RECORDS (F157)` | The import **aborted before writing anything** | Re-download the named file and run again (Troubleshooting) |
 | `Ignored N subscription(s) and M catalog row(s) from other shops (F164)`, or `... rows arrived without tenant_id — skipping auto-reserve (F164)` | The same-shop guard fired. Neither line has ever printed | **Stop and report.** Do not run again until someone has looked |
 | `⚠️ N reserved title(s) PINNED to a superseded listing (F122)` | A title was re-listed under a newer month with a new date, but its reservations still point at the old row. **Run A:** with the new month's PRH file in the folder the date step should already have fixed the date, so anything still listed here probably has a different problem | If the two dates differ, put the newer month's file in the folder and run again; the date step's `STRANDED` correction sets the old row's date. If it is a recode (the code changed), **Run D-MOVE**. The script prints these same two fixes under the line (P4) |
-| `N preorder(s) about to be auto-fulfilled; M with no shipment record`, then `N title(s) are about to be marked fulfilled with nothing showing they arrived` and the list | Books the customer will be told "Order placed" for with nothing showing they arrived. **The list overstates**: the fulfil step holds back any title with no shipment record until **14 days after its on-sale date** (F155). Compare `Auto-fulfilled N`: on 2026-12-26 the first line said 170 and 162 were fulfilled; the other 8 reservations (7 titles, on sale 12-16 and 12-23) had no shipment record and stayed open | Open **Order Follow-Up** (Customers mode) and give each such title a decision: Received, Didn't arrive, Damaged or Can't get it. Held-back titles close on their own once 14 days have passed, so decide before then |
+| `N open reservation(s) past on sale; M with no shipment record`, then one or both lists: `⚠️ N title(s) will be marked fulfilled now` and `⏳ N title(s) have no shipment record but stay open` | Titles with nothing showing they arrived. The fulfil step waits until a title is **more than 14 days past its on-sale date** (F155). `⚠️` titles close on this run. `⏳` titles are still waiting, and each shows the date from which an import closes it | Open **Order Follow-Up** (Customers mode), **Never Arrived**, and give each title a decision: Received, Didn't arrive, Damaged or Can't get it. Decide the `⏳` ones before their date |
 | `order_deadline cleared — set the new cycle's deadline` (new month only) | The import clears the deadline on purpose | Set it in the close-out (Run A, step 6) |
 | `New month: still to do` and a tick-list (new month only) | The import's closing checklist (P5): Order Deadline, Maintenance Mode OFF, print the paper catalog, whether the announcement email was sent, Order Follow-Up. A weekly run prints one line pointing at Order Follow-Up instead | Run A, step 6 |
 | Auto-reserve line, `Matched … To insert N` (new month) | Subscribers' standard covers reserved for the new month | **A `To insert` of 0 on a real new month is a problem** (2026-12-26: 75 subscriptions, 40 inserted). Say so before going on |
@@ -253,7 +253,7 @@ The map covers the lines that need you; the tables below also cover the lines th
 | `📅 In-store date differs on N reserved title(s) — NOT changed by this import` and `📌 N unreserved title(s) differ …` | Revisions the file carries that the **date step** applies. On Run A and Run C they should be few if the date step has just run. Many means the date step did not have the right files |
 | `⛔ N new listing(s) carry Lunar's "cancelled" placeholder date and were NOT loaded (F187)` | A **new** Lunar title with a 1/1/1901 date is listed and not inserted. If it is real, a later file carries a proper date and it loads then |
 | `N previously-withdrawn title(s) reappeared — clearing` | A withdrawal mark was removed because the file lists the title again. Good |
-| `Withdrawal marking is retired from the import (F165 S1) …` | The import never marks anything withdrawn. Its wording about `check-dates.js` is out of date: the report exists |
+| `The import never marks a title withdrawn …` | Nothing to act on. The date step lists the candidates and asks about each one (*The date step*) |
 | `Saved: the bagging list now shows dates checked today.` | The date step finished. **If it is missing after a real run,** you answered `n` to a date question, or the save failed (`⚠️ Could not save the run date`; the run itself is fine) |
 | `N already marked (...), kept as marked (F180)` | A reservation whose arrival status a person set (Received, Didn't arrive, Damaged, Can't get it) was left as marked. The fulfil step is safe to run twice |
 | `Auto-fulfilled N preorder(s)`, `Purged N usage_events row(s)`, `✅ Archived …`, `Purged … stale unreserved rows`, `Deduped …` | What the script did on its own (below) |
@@ -263,14 +263,15 @@ The map covers the lines that need you; the tables below also cover the lines th
 
 ### Then, every time: Order Follow-Up
 
-Open **Order Follow-Up** (Customers mode, above the tabs). **Never Arrived** is where titles from the import's "about to be fulfilled" list land; give each a decision. Anything the date step or the import said to look up by hand belongs here too. The panel hides itself when there is nothing to show.
+Open **Order Follow-Up** (Customers mode, above the tabs). **Never Arrived** is where titles from the import's two "no shipment record" lists land; give each a decision. Anything the date step or the import said to look up by hand belongs here too. The panel hides itself when there is nothing to show.
 
 ### What the bagging list shows from these runs
 
-**On staging now; on the live site once it is promoted.** Open **Bagging**:
+On the live site since 2026-12-28. Open **Bagging**:
 
-- **`Dates checked … · Import …`**, on the page and on each printed card. From the eighth day after the last date step it turns amber and adds "over 7 days ago": run the date step before you trust the list.
-- **Moved from this week**, on a customer's card: titles that were due that week and now have another date, with the new date. They are not in the item count or total.
+- **`Dates checked … · Import …`**, on the page, for staff. From the eighth day after the last date step it turns amber and adds "over 7 days ago": run the date step before you trust the list.
+- **`In-store dates as of Dec 30`**, on each printed card, for the customer: the day the dates were last checked. No import date and no warning, so **look at the page before you print**. If no check date is saved, the card prints nothing. **"Could not check for moved titles"** also shows on the page only: if you see it, reload before you print. *(On staging since 2026-12-30; until it is promoted, the live site's cards still print the staff line.)*
+- **Moved from this week**, on a customer's card: titles that were due that week and now have another date, with the new date. They are not in the item count or total. The page also says when the change was found; the printed card leaves that out.
 - **Moved from week of …**, under a title in its new week.
 
 Only date changes since 2026-12-28 are known. A title that will not arrive at all is under **Not arriving this week**, not here.
@@ -739,7 +740,7 @@ For anyone holding older notes. Old names map as follows; the full old-to-new ta
 ## What changed on 2026-12-27
 
 - **New: six process maps** (*The process maps*), one beside each procedure they summarise. Sources in `docs/img/`.
-- **New: *One command: `weekly.js`*.** Seven script changes (P1 to P7) were built and **merged into the scripts repo's `main`** the same day (`0572d5b`). This file now describes them: the file layout (*Where the files go*), the flags, the shipment question (gone), the `PINNED`, close-out and new P2 rows in *Reading the report*, Run A steps 2 to 6, Run B's note, Run C steps 1 to 3, maps 2, 3 and 5, and the troubleshooting rows. **Not yet run on production** (V7). The two-command form still works and is what `weekly.js` runs.
+- **New: *One command: `weekly.js`*.** Seven script changes (P1 to P7) were built and **merged into the scripts repo's `main`** the same day (`0572d5b`). This file now describes them: the file layout (*Where the files go*), the flags, the shipment question (gone), the `PINNED`, close-out and new P2 rows in *Reading the report*, Run A steps 2 to 6, Run B's note, Run C steps 1 to 3, maps 2, 3 and 5, and the troubleshooting rows. **First run on production 2026-12-30** (V7). The two-command form still works and is what `weekly.js` runs.
 
 ## What changed on 2026-12-28
 
@@ -749,4 +750,13 @@ For anyone holding older notes. Old names map as follows; the full old-to-new ta
 - **New in the report:** `📰 PRH STATUS CHANGES`, report only for now.
 - **Gone from the report:** the `🧊 FROZEN` list and the `unchanged ×N` counter. So is the `📥 NEXT RUN` list: the file list replaces it.
 - **The bagging list shows moved titles and when the dates were last checked** (*What the bagging list shows from these runs*). The scripts save the two dates; nothing changes in what you type.
-- Scripts PRs #1 to #3, `main` `93171dd`; web PRs #209 and #210. The plan for the rest is `docs/plans/import-automation.md`.
+- Scripts PRs #1 to #3, `main` `93171dd`; web PRs #209 to #211. The plan for the rest is `docs/plans/import-automation.md`.
+
+## What changed on 2026-12-30
+
+- **First production run of `weekly.js`**, a midweek refresh. It was clean.
+- **Three report messages were reworded** (scripts PR #4, `main` `fdd3bc6`). What the scripts save did not change.
+  - The "about to be marked fulfilled" list is now two lists: titles closing on this run, and titles still inside the 14-day wait with the date they close.
+  - After you apply dates, the date step now says they stay. The old warning, that re-importing a month restores old dates, stopped being true on 2026-12-11.
+  - The import no longer says the withdrawal report is still to come.
+- **Printed bagging cards now say `In-store dates as of …`** in place of the staff line, and leave out two other staff notes (*What the bagging list shows from these runs*). On staging, not live yet.

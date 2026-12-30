@@ -796,9 +796,9 @@ button { cursor: pointer; font-family: var(--font-body); }
     font-size: 11pt;
     color: black !important;
   }
-  /* Dark amber: the on-screen yellow is unreadable on white paper. */
-  body.printing-this-week .bagging-run-dates { color: #444 !important; margin: 0; }
-  body.printing-this-week .bagging-run-dates.is-stale { color: #9a5b00 !important; }
+  body.printing-this-week .bagging-card-dates { color: #444 !important; margin: 0; font-size: 0.8rem; }
+  /* When a move was found is for staff; the customer's card leaves it out. */
+  body.printing-this-week .bagging-found { display: none !important; }
   body.printing-this-week .bagging-moved-note,
   body.printing-this-week .bagging-moved-out,
   body.printing-this-week .bagging-moved-out div { color: #333 !important; }

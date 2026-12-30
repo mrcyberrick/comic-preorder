@@ -5,7 +5,7 @@ flowchart LR
   d1 -->|"date only"| a3["Put the newer month's PRH file in the<br/>date step's folder and run it again"]:::script
   d1 -->|"code changed"| a4["RUN D<br/>Move reservations"]:::app
   r4["LIKELY RECODES"]:::see --> a4
-  r5["N about to be auto-fulfilled /<br/>FULFILLED with no arrival judgement"]:::see --> a5["Order Follow-Up:<br/>Received, Didn't arrive,<br/>Damaged or Can't get it"]:::app
+  r5["N with no shipment record /<br/>FULFILLED with no arrival judgement"]:::see --> a5["Order Follow-Up:<br/>Received, Didn't arrive,<br/>Damaged or Can't get it"]:::app
   r6["N reserved titles the distributor<br/>shows as CANCELLED"]:::see --> d2{{"Check Lunar's site.<br/>Where does the title stand?"}}:::you
   d2 -->|"our in-store date passed"| a6["Order Follow-Up:<br/>Didn't arrive"]:::app
   d2 -->|"ordered, date not passed"| a7["Rejected by supplier"]:::app
